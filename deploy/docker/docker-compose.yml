@@ -1,0 +1,325 @@
+# ==============================================================================
+# 社区 Feed 平台统一基础设施与入口编排（本地开发 / 云端部署通用）
+#
+# 使用方式：
+#   1. 本地开发（仅起 5 个中间件 + 2 个幂等初始化任务）：
+#      docker compose up -d
+#   2. 云端/全栈模式（连同 Nginx 统一反向代理及后续接入的业务服务一起拉起）：
+#      docker compose --profile app up -d
+#
+# 说明：
+#   - 省略硬编码 container_name，默认以项目名 echofeed 作为容器前缀，
+#     避免与宿主机现有同名容器冲突；容器网络内部服务名严格保持契约不变。
+#   - 默认优先复用本机已缓存的兼容镜像标签，并通过 pull_policy: if_not_present 避免重复拉取。
+# ==============================================================================
+
+name: echofeed
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. PostgreSQL 16（承载 account 库、community 库与发号表 id_segments）
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    pull_policy: if_not_present
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      # 数据持久化目录（首次为空时会自动执行下方 initdb.d 中的 SQL 脚本）
+      - ./data/postgres:/var/lib/postgresql/data
+      # 只读挂载基线建库建表 SQL（由 deploy/sql 统一维护）
+      - ../sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - feed-net
+
+  # ----------------------------------------------------------------------------
+  # 2. Redis 7（Feed 倒排 ZSET / 正排 Hash / 曝光已读 / 会话去重 / 防刷频控）
+  # ----------------------------------------------------------------------------
+  redis:
+    image: ${REDIS_IMAGE:-redis:7.4-alpine}
+    pull_policy: if_not_present
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      TZ: ${TZ:-Asia/Shanghai}
+    # 开启 AOF 持久化；默认无密码，若配置 REDIS_PASSWORD 则自动启用密码鉴权
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+        else
+          exec redis-server --appendonly yes
+        fi
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG
+          else
+            redis-cli ping | grep -q PONG
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - feed-net
+
+  # ----------------------------------------------------------------------------
+  # 3. Kafka（KRaft 单节点无 ZooKeeper 模式）
+  #    - 容器内连接地址：kafka:9092
+  #    - 宿主机直连地址：127.0.0.1:${KAFKA_HOST_PORT:-9094}
+  # ----------------------------------------------------------------------------
+  kafka:
+    image: ${KAFKA_IMAGE:-apache/kafka:4.0.0}
+    pull_policy: if_not_present
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_HOST_PORT:-9094}:9094"
+    environment:
+      # KRaft 单节点集群标识（固定 22 位 Base64 UUID，复用数据目录时请勿随意变更）
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-5L6g3nShT-eMCtK--X86sw}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 区分容器内网（9092）、宿主机外网（9094）与控制器（9093）监听器
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,EXTERNAL://0.0.0.0:9094,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://${KAFKA_EXTERNAL_HOST:-127.0.0.1}:${KAFKA_HOST_PORT:-9094}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # 单节点副本与 ISR 兜底参数（兼容 Kafka 3.8+ / 4.0）
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms256m -Xmx512m}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/kafka:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - feed-net
+
+  # ----------------------------------------------------------------------------
+  # 3.1 Kafka Topic 一次性幂等初始化任务（3 分区 1 副本，严格对齐统一契约 5 个 Topic）
+  # ----------------------------------------------------------------------------
+  kafka-init:
+    image: ${KAFKA_IMAGE:-apache/kafka:4.0.0}
+    pull_policy: if_not_present
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-euo", "pipefail", "-c"]
+    command:
+      - |
+        BOOTSTRAP="kafka:9092"
+        TOPICS=(
+          "community.post.events"
+          "community.track.events"
+          "track.page.duration"
+          "track.general.events"
+          "track.user.profile"
+        )
+        echo "[kafka-init] 等待 Kafka 元数据就绪..."
+        for i in $$(seq 1 20); do
+          if /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" --list >/dev/null 2>&1; then
+            break
+          fi
+          sleep 2
+        done
+        for topic in "$${TOPICS[@]}"; do
+          echo "[kafka-init] 幂等创建 Topic: $$topic (partitions=3, replication-factor=1)"
+          /opt/kafka/bin/kafka-topics.sh \
+            --bootstrap-server "$$BOOTSTRAP" \
+            --create \
+            --if-not-exists \
+            --topic "$$topic" \
+            --partitions 3 \
+            --replication-factor 1
+        done
+        echo "[kafka-init] 当前全部 Topic 列表："
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$BOOTSTRAP" --list
+    networks:
+      - feed-net
+
+  # ----------------------------------------------------------------------------
+  # 4. Nacos 2.x（Standalone 单机模式，内置 Derby 存储，配合 deploy/nacos/import.sh 导入配置）
+  # ----------------------------------------------------------------------------
+  nacos:
+    image: ${NACOS_IMAGE:-nacos/nacos-server:v2.4.3}
+    pull_policy: if_not_present
+    restart: unless-stopped
+    ports:
+      - "${NACOS_PORT:-8848}:8848"
+      - "${NACOS_GRPC_PORT:-9848}:9848"
+    environment:
+      MODE: standalone
+      PREFER_HOST_MODE: hostname
+      JVM_XMS: ${NACOS_JVM_XMS:-256m}
+      JVM_XMX: ${NACOS_JVM_XMX:-512m}
+      JVM_XMN: ${NACOS_JVM_XMN:-128m}
+      # 本地开发默认关闭鉴权以方便脚本一键导入；生产环境建议开启并配置下方密钥
+      NACOS_AUTH_ENABLE: ${NACOS_AUTH_ENABLE:-false}
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:-}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:-}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:-}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      # 持久化内置 Derby 数据库与运行日志
+      - ./data/nacos/data:/home/nacos/data
+      - ./data/nacos/logs:/home/nacos/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+    networks:
+      - feed-net
+
+  # ----------------------------------------------------------------------------
+  # 5. MinIO（S3 兼容对象存储，用于图文封面与短视频存储及预签名直传）
+  # ----------------------------------------------------------------------------
+  minio:
+    image: ${MINIO_IMAGE:-minio/minio:latest}
+    pull_policy: if_not_present
+    restart: unless-stopped
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-dev-only-change-me}
+      TZ: ${TZ:-Asia/Shanghai}
+    command: ["server", "/data", "--console-address", ":9001"]
+    volumes:
+      - ./data/minio:/data
+    healthcheck:
+      # 兼容不同 MinIO 镜像内置工具（依次尝试 curl / wget / mc）
+      test:
+        - CMD-SHELL
+        - |
+          if command -v curl >/dev/null 2>&1; then
+            curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null
+          elif command -v wget >/dev/null 2>&1; then
+            wget -qO- http://127.0.0.1:9000/minio/health/live >/dev/null
+          else
+            mc ready local >/dev/null
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - feed-net
+
+  # ----------------------------------------------------------------------------
+  # 5.1 MinIO 桶一次性幂等初始化任务（创建媒体桶并开放匿名只读下载）
+  # ----------------------------------------------------------------------------
+  minio-init:
+    image: ${MINIO_MC_IMAGE:-minio/mc:latest}
+    pull_policy: if_not_present
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-dev-only-change-me}
+      MINIO_BUCKET: ${MINIO_BUCKET:-community-media}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        echo "[minio-init] 配置 MinIO 客户端别名..."
+        for i in 1 2 3 4 5; do
+          if mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; then
+            break
+          fi
+          sleep 2
+        done
+        echo "[minio-init] 幂等创建媒体桶: $$MINIO_BUCKET"
+        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+        echo "[minio-init] 开放媒体桶匿名只读下载策略: $$MINIO_BUCKET"
+        mc anonymous set download "local/$$MINIO_BUCKET"
+        echo "[minio-init] 初始化完成，当前桶策略："
+        mc anonymous get "local/$$MINIO_BUCKET"
+    networks:
+      - feed-net
+
+  # ----------------------------------------------------------------------------
+  # 6. Nginx 统一反向代理入口（归属 app profile，按需随应用层一同启动）
+  #    启动命令：docker compose --profile app up -d
+  # ----------------------------------------------------------------------------
+  nginx:
+    image: ${NGINX_IMAGE:-nginx:1.27-alpine}
+    pull_policy: if_not_present
+    profiles: ["app"]
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT:-8000}:80"
+    volumes:
+      # 只读挂载统一反向代理配置模板
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          if command -v wget >/dev/null 2>&1; then
+            wget -qO- http://127.0.0.1/healthz >/dev/null
+          else
+            curl -fsS http://127.0.0.1/healthz >/dev/null
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    networks:
+      - feed-net
+
+  # ----------------------------------------------------------------------------
+  # [预留] 后续 Phase 2~6 微服务容器接入区（统一归属 profiles: ["app"]，接入 feed-net）
+  #   - account-service                    (HTTP 8081 / Metrics 9081)
+  #   - community-post                 (HTTP 8082 / Metrics 9082)
+  #   - community-pool-api             (HTTP 8083 / Metrics 9083)
+  #   - community-pool-event-consumer  (Metrics 9084)
+  #   - community-pool-report-consumer (Metrics 9085)
+  #   - community-gateway              (HTTP 8080 / Metrics 9080)
+  #   - event-collector                (HTTP 8086 / Metrics 9086)
+  # ----------------------------------------------------------------------------
+
+networks:
+  feed-net:
+    driver: bridge
