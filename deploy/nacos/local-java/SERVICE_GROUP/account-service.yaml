@@ -1,0 +1,77 @@
+# ==============================================================================
+# account-service 服务专属静态配置（本地开发环境 - local-java）
+# Nacos Namespace: local-java
+# Nacos Group:     SERVICE_GROUP
+# Nacos DataId:    account-service.yaml
+# 说明：账号注册/登录/JWT 签发与黑名单、个人资料缓存与空间（圈子）管理服务。
+#       业务端口 :8081，管理与监控端口 :9081；JWT 与内部令牌由 COMMON_GROUP 统一管理。
+# ==============================================================================
+
+server:
+  port: 8081
+  servlet:
+    encoding:
+      charset: "UTF-8"
+      force: true
+
+management:
+  server:
+    port: 9081
+  metrics:
+    tags:
+      application: "account-service"
+
+spring:
+  application:
+    name: "account-service"
+  # PostgreSQL 连接配置（对齐本机已有 postgres 容器：account 库，user=root、trust 免密）
+  datasource:
+    driver-class-name: "org.postgresql.Driver"
+    url: "jdbc:postgresql://127.0.0.1:5432/account?sslmode=disable"
+    username: "root"
+    password: ""
+    hikari:
+      pool-name: "account-service-hikari"
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      connection-timeout: 5000
+      connection-init-sql: "SET TIME ZONE 'Asia/Shanghai'"
+
+# MyBatis-Plus 映射配置
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+base:
+  # 本服务不需要初始化对象存储客户端
+  storage:
+    enabled: false
+
+  # 内嵌 Leaf-Segment 发号器配置（复用 account 库 id_segments 表，60-bit Feistel 混淆与动态步长继承 common-infra.yaml）
+  id:
+    enabled: true
+    table-name: "id_segments"
+    preload-threshold: 0.2
+    default-step: 1000
+    biz-tags:
+      - biz-tag: "user_id"
+        step: 1000
+        description: "用户主键 ID"
+      - biz-tag: "space_id"
+        step: 1000
+        description: "空间主键 ID"
+      - biz-tag: "user_space_id"
+        step: 1000
+        description: "用户空间关系主键 ID"
+
+echofeed:
+  # account-service 核心业务参数（JWT 黑名单键前缀已统一收口至 COMMON_GROUP/common-infra.yaml 的 base.security.jwt）
+  account:
+    bcrypt-cost: 10
+    profile-cache-ttl: "5m"
+    profile-cache-key-prefix: "account:user:profile:"
+    default-space-slug: "public-square"

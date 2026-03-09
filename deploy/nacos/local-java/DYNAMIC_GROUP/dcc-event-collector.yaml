@@ -1,0 +1,48 @@
+# ==============================================================================
+# event-collector 动态热更新配置（本地开发环境 - local-java）
+# Nacos Namespace: local-java
+# Nacos Group:     DYNAMIC_GROUP
+# Nacos DataId:    dcc-event-collector.yaml
+# 配置前缀：       echofeed.dcc.collector
+# 说明：通过 Spring Cloud Alibaba 原生 spring.config.import + EnvironmentChangeEvent
+#       热更新（Binder 预校验原子快照），支持动态扩展社区频道分流白名单（路由至
+#       community.track.events）以及热更新分钟级高频防刷 Top500 频控阈值与拦截开关。
+# ==============================================================================
+
+echofeed:
+  dcc:
+    collector:
+      # Kafka 分流路由规则（兼容顶层 scene 与嵌套 properties.scene）
+      routing:
+        # 命中以下场景的事件将被路由至 community.track.events，驱动 Feed 推荐闭环
+        community-scenes:
+          - "discover"
+          - "featured"
+        topics:
+          community: "community.track.events"
+          duration: "track.page.duration"
+          general: "track.general.events"
+          user-profile: "track.user.profile"
+        # 命中以下顶层 type 的事件将优先路由至用户画像 Topic
+        profile-types:
+          - "profile_set"
+          - "profile_unset"
+        # 每条事件投递 Kafka 的最大尝试次数（含首次）
+        max-send-attempts: 3
+
+      # 高频防刷与分钟级 Top500 频控阈值开关
+      frequency-guard:
+        # 默认 false（仅写入 Redis Top500 计数用于观测，不拦截）；遭遇刷量爬虫时可热更新为 true
+        enforce: false
+        # 单用户每分钟最大允许上报事件数
+        max-events-per-minute: 300
+        # 单设备每分钟最大允许上报事件数
+        max-device-events-per-minute: 600
+        # Top500 排行榜返回上限
+        top-limit: 500
+        # 豁免限流拦截的用户 ID 白名单
+        whitelist-uids: []
+
+      # 鉴权降级策略热更新开关
+      auth-policy:
+        reject-invalid-token: false

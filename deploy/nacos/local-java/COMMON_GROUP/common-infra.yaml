@@ -1,0 +1,198 @@
+# ==============================================================================
+# EchoFeed Java 公共基础设施共享配置（本地开发环境 - local-java）
+# Nacos Namespace: local-java
+# Nacos Group:     COMMON_GROUP
+# Nacos DataId:    common-infra.yaml
+# 说明：由全部 5 个 Java 微服务共享导入，托管于独立命名空间 local-java，
+#       统一管理本地开发环境 Nacos 发现、OpenFeign 连接池与默认超时、Redis、
+#       Kafka、MinIO、单一凭据源（JWT / 内部令牌）与可观测配置；
+#       通用底座配置段统一使用 base.* 前缀对接 io.github.kuebyte:java-base。
+# ==============================================================================
+
+server:
+  # 开启优雅停机，等待在途请求完成
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: "15s"
+  threads:
+    # Java 21 虚拟线程开关（Spring Boot 3.5 原生支持）
+    virtual:
+      enabled: true
+  jackson:
+    time-zone: "Asia/Shanghai"
+    date-format: "yyyy-MM-dd'T'HH:mm:ssXXX"
+
+  # Spring Cloud Alibaba Nacos 独立命名空间与默认分组 + OpenFeign 全局配置
+  cloud:
+    nacos:
+      discovery:
+        namespace: "local-java"
+        group: "SERVICE_GROUP"
+        enabled: true
+      config:
+        namespace: "local-java"
+        group: "SERVICE_GROUP"
+        file-extension: "yaml"
+    openfeign:
+      httpclient:
+        # 归属 FeignHttpClientProperties，必须位于 httpclient 下（非 hc5 下）
+        max-connections: 200
+        max-connections-per-route: 50
+        hc5:
+          enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 1000
+            read-timeout: 3000
+            # 严禁自动重定向，防止 Authorization / X-Internal-Token 跨跳泄露
+            follow-redirects: false
+
+  # Redis 连接配置（纯 Redisson 方案，显式排除 Lettuce，全局强制 StringCodec 纯文本存储）
+  data:
+    redis:
+      host: "127.0.0.1"
+      port: 6379
+      database: 0
+      username: ""
+      password: ""
+      timeout: "3s"
+      connect-timeout: "5s"
+
+  # Kafka 公共连接与默认序列化配置（宿主机直连本机容器映射端口 9092）
+  kafka:
+    bootstrap-servers: "127.0.0.1:9092"
+    producer:
+      key-serializer: "org.apache.kafka.common.serialization.StringSerializer"
+      value-serializer: "org.apache.kafka.common.serialization.StringSerializer"
+      acks: "1"
+      retries: 3
+      batch-size: 16384
+      properties:
+        linger.ms: 10
+    consumer:
+      key-deserializer: "org.apache.kafka.common.serialization.StringDeserializer"
+      value-deserializer: "org.apache.kafka.common.serialization.StringDeserializer"
+      auto-offset-reset: "earliest"
+      enable-auto-commit: false
+      properties:
+        session.timeout.ms: 30000
+
+# SpringDoc OpenAPI 文档（本地开发环境开启，便于联调）
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+# Actuator 监控、健康探针、分布式追踪与 Prometheus 指标统一暴露配置
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "health,info,prometheus,metrics"
+  endpoint:
+    health:
+      show-details: "always"
+      probes:
+        enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  tracing:
+    enabled: true
+    sampling:
+      probability: 0.1
+  metrics:
+    tags:
+      env: "local-java"
+      runtime: "java21"
+
+# 通用基础设施底座扩展配置（与 io.github.kuebyte:base-*-starter 强类型属性一一绑定）
+base:
+  # MyBatis-Plus 公共持久层插件参数（绑定 BaseMyBatisProperties）
+  mybatis:
+    pagination-max-limit: 1000
+    pagination-overflow: false
+    enable-optimistic-locker: true
+    enable-audit-fill: true
+
+  # Redisson 客户端连接池与锁看门狗参数（基础连接与超时复用 spring.data.redis.*）
+  redis:
+    connection-pool-size: 32
+    connection-minimum-idle-size: 8
+    idle-connection-timeout-ms: 60000
+    retry-attempts: 3
+    retry-interval-ms: 1500
+    lock-watchdog-timeout-ms: 30000
+
+  # MinIO / S3 双 Endpoint 对象存储配置（内网上传与浏览器预签名直传分离）
+  storage:
+    enabled: true
+    provider: "s3"
+    internal-endpoint: "http://127.0.0.1:9000"
+    public-endpoint: "http://127.0.0.1:9000"
+    public-base-url: "http://127.0.0.1:9000/community-media"
+    region: "us-east-1"
+    bucket: "community-media"
+    access-key: "minioadmin"
+    secret-key: "dev-only-change-me"
+    path-style-access: true
+    presign-ttl-seconds: 900
+    max-file-size: 104857600
+    connect-timeout-ms: 5000
+    timeout-ms: 15000
+    allowed-content-types:
+      - "image/jpeg"
+      - "image/png"
+      - "image/webp"
+      - "image/gif"
+      - "video/mp4"
+      - "video/quicktime"
+      - "video/webm"
+
+  # 单一凭据源：全服务统一 HS256 JWT 密钥、内部调用共享令牌与服务凭证表（绑定 base-security-starter）
+  security:
+    jwt:
+      # 仅限本地开发占位密钥（>=32 字节），生产环境严禁使用
+      secret: "dev-only-change-me-jwt-secret-32chars"
+      issuer: "echofeed-account"
+      access-ttl: "24h"
+      refresh-ttl: "168h"
+      clock-skew-seconds: 5
+      blacklist-key-prefix: "account:jwt:blacklist:"
+    # 内部微服务调用共享令牌（对应请求头 X-Internal-Token）
+    internal-token: "dev-only-change-me-internal-token"
+    # 多服务独立调用凭证表（默认使用 X-Service-Name / X-Service-Token）
+    service-credentials:
+      community-gateway: "dev-only-change-me-internal-token"
+    # 服务名别名归一化映射
+    service-aliases:
+      gateway: "community-gateway"
+
+  # OpenFeign 公共拦截器与安全配置（绑定 base-feign-starter）
+  feign:
+    enabled: true
+    internal-token: "dev-only-change-me-internal-token"
+    disable-redirects: true
+    bypass-system-proxy: true
+
+  # 分布式发号器公共基线（绑定 base-id-starter；按服务独立开启 enabled）
+  id:
+    obfuscation:
+      enabled: true
+      secret: "dev-only-change-me-id-obfuscation-secret-32chars"
+      bits: 60
+    dynamic-step:
+      enabled: true
+      min-step: 1000
+      max-step: 1000000
+
+# 日志级别配置
+logging:
+  level:
+    root: "INFO"
+    com.echofeed: "DEBUG"

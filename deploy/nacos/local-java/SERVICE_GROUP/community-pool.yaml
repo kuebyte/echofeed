@@ -1,0 +1,115 @@
+# ==============================================================================
+# community-pool 服务专属静态配置（本地开发环境 - local-java）
+# Nacos Namespace: local-java
+# Nacos Group:     SERVICE_GROUP
+# Nacos DataId:    community-pool.yaml
+# 说明：支持四种运行 Profile（通过 --spring.profiles.active 切换）：
+#   - all（默认合跑单进程省内存）：同时开启 API(:8083/:9083) + 两个 Kafka 消费者
+#   - api：仅开启内容池查询/恢复 HTTP 接口（:8083 / management :9083）
+#   - event-consumer：仅消费 community.post.events（management :9084，禁止 Nacos 注册）
+#   - report-consumer：仅消费 community.track.events（management :9085，禁止 Nacos 注册）
+# ==============================================================================
+
+server:
+  port: 8083
+  servlet:
+    encoding:
+      charset: "UTF-8"
+      force: true
+
+management:
+  server:
+    port: 9083
+  metrics:
+    tags:
+      application: "community-pool"
+
+spring:
+  application:
+    name: "community-pool"
+  # PostgreSQL 连接配置（与 community-post 共享 community 库；user=root、trust 免密）
+  datasource:
+    driver-class-name: "org.postgresql.Driver"
+    url: "jdbc:postgresql://127.0.0.1:5432/community?sslmode=disable"
+    username: "root"
+    password: ""
+    hikari:
+      pool-name: "community-pool-hikari"
+      minimum-idle: 10
+      maximum-pool-size: 30
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      connection-timeout: 5000
+      connection-init-sql: "SET TIME ZONE 'Asia/Shanghai'"
+
+# MyBatis-Plus 映射配置
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+base:
+  # 本服务不需要对象存储客户端
+  storage:
+    enabled: false
+
+echofeed:
+  # 内容池核心静态参数（Profile 切分交由 Spring 原生 spring.config.activate.on-profile 控制）
+  pool:
+    # Kafka 双消费者配置（消费帖子变更与行为埋点两个标准 Topic）
+    kafka:
+      # 消费者 1：消费帖子生命周期变更事件，同步倒排 ZSET 与正排 Hash
+      post-event-consumer:
+        group-id: "community-pool-event-consumer"
+        topics:
+          - "community.post.events"
+        auto-offset-reset: "earliest"
+        batch-size: 100
+        batch-time-ms: 200
+        retry-interval-ms: 1000
+        session-timeout-ms: 30000
+        concurrency: 1
+      # 消费者 2：消费社区行为埋点事件，更新曝光/点击/已读/完读及浏览时长统计
+      report-event-consumer:
+        group-id: "community-pool-report-consumer"
+        topics:
+          - "community.track.events"
+        auto-offset-reset: "earliest"
+        batch-size: 200
+        batch-time-ms: 200
+        retry-interval-ms: 1000
+        session-timeout-ms: 30000
+        concurrency: 1
+
+    # 场景索引静态映射（运行期策略见 DYNAMIC_GROUP/dcc-community-pool.yaml）
+    default-scene: "discover"
+    valid-scenes:
+      - "discover"
+      - "featured"
+    scenes:
+      discover:
+        # 完整正排投影模式
+        mode: "full"
+        inverted-key: "community:feed:inverted:discover"
+        browse-duration-enabled: false
+        sync-like-from-track: false
+      featured:
+        # 轻量排序投影模式
+        mode: "lite"
+        inverted-key: "community:feed:inverted:featured"
+        browse-duration-enabled: true
+        sync-like-from-track: false
+
+---
+# 拆跑消费节点不暴露 HTTP 业务接口，强制关闭 Nacos 服务注册防止负载均衡路由 404，同时保留 Nacos 配置中心正常拉取
+spring:
+  config:
+    activate:
+      on-profile: "event-consumer | report-consumer"
+  cloud:
+    nacos:
+      config:
+        enabled: true
+      discovery:
+        register-enabled: false

@@ -1,0 +1,190 @@
+# ==============================================================================
+# community-post 服务专属静态配置（本地开发环境 - local-java）
+# Nacos Namespace: local-java
+# Nacos Group:     SERVICE_GROUP
+# Nacos DataId:    community-post.yaml
+# 说明：图文/视频帖、定时发布、Outbox 事件投递、点赞、评论审核与互动提醒、
+#       投稿线索、模板组与月度贡献积分榜服务。
+#       业务端口 :8082，管理与监控端口 :9082。
+# ==============================================================================
+
+server:
+  port: 8082
+  servlet:
+    encoding:
+      charset: "UTF-8"
+      force: true
+
+management:
+  server:
+    port: 9082
+  metrics:
+    tags:
+      application: "community-post"
+
+spring:
+  application:
+    name: "community-post"
+  # OpenFeign 下游差异化超时（全局连接池与默认值继承 COMMON_GROUP/common-infra.yaml）
+  cloud:
+    openfeign:
+      client:
+        config:
+          accountClient:
+            connect-timeout: 1000
+            read-timeout: 5000
+            follow-redirects: false
+  # PostgreSQL 连接配置（与 community-pool 共享 community 库；user=root、trust 免密）
+  datasource:
+    driver-class-name: "org.postgresql.Driver"
+    url: "jdbc:postgresql://127.0.0.1:5432/community?sslmode=disable"
+    username: "root"
+    password: ""
+    hikari:
+      pool-name: "community-post-hikari"
+      minimum-idle: 10
+      maximum-pool-size: 30
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      connection-timeout: 5000
+      connection-init-sql: "SET TIME ZONE 'Asia/Shanghai'"
+
+# MyBatis-Plus 映射配置
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+base:
+  # 启用 MinIO / S3 对象存储客户端（凭证继承 COMMON_GROUP/common-infra.yaml）
+  storage:
+    enabled: true
+
+  # 内嵌 Leaf-Segment 发号器配置（使用 community 库 id_segments 表）
+  id:
+    enabled: true
+    table-name: "id_segments"
+    preload-threshold: 0.2
+    default-step: 1000
+    biz-tags:
+      - biz-tag: "post_id"
+        step: 1000
+        description: "帖子主键 ID"
+      - biz-tag: "comment_id"
+        step: 1000
+        description: "评论主键 ID"
+      - biz-tag: "clue_id"
+        step: 1000
+        description: "投稿线索主键 ID"
+      - biz-tag: "template_group_id"
+        step: 1000
+        description: "模板组主键 ID"
+      - biz-tag: "template_item_id"
+        step: 1000
+        description: "模板项主键 ID"
+
+echofeed:
+  # community-post 业务专属参数
+  post:
+    # Kafka 帖子变更事件 Topic（批处理与重试等生产者参数统一复用 spring.kafka.producer.*）
+    kafka:
+      post-events-topic: "community.post.events"
+
+    # 本地事务 Outbox 异步补发参数
+    outbox:
+      enabled: true
+      scan-interval: "2s"
+      batch-size: 100
+      max-retries: 5
+      retry-backoff: "5s"
+
+    # 帖子数据统计提供方（直查本库 PostgreSQL post_statistics 表 + Caffeine 有界缓存）
+    metrics-provider:
+      mode: "postgres"
+      cache-ttl: "30s"
+      cache-max-size: 10000
+
+    # 外部推送适配层（默认 noop，站内互动提醒仍落库 tbl_community_interaction_reminders）
+    notifier:
+      provider: "noop"
+
+    # Feed 倒排重建与运维工具参数
+    feed:
+      enabled: true
+      scheduler-enabled: false
+      consumer-enabled: false
+      default-scene: "discover"
+      valid-scenes:
+        - "discover"
+        - "featured"
+      inverted-key-pattern: "community:feed:inverted:%s"
+      post-hash-key-pattern: "community:post:%d"
+      rebuild-interval: "6h"
+      rebuild-lock-ttl: "10m"
+      tmp-key-ttl: "15m"
+      rebuild-batch-size: 500
+      pipeline-flush-size: 200
+      initial-delay: "30s"
+
+    # 定时发布后台任务配置
+    scheduled-publish:
+      enabled: true
+      scan-interval: "5s"
+      batch-size: 50
+      worker-concurrency: 2
+      lease-duration: "30s"
+      claim-timeout: "5s"
+      task-timeout: "15s"
+      max-batches-per-run: 5
+      overdue-window: "24h"
+
+    # 社区月度贡献积分榜配置
+    score:
+      scoring-start-at: "2026-01-01T00:00:00+08:00"
+      batch-enabled: true
+      batch-running-timeout: "30m"
+      excluded-space-ids: []
+
+    # 看板分页上限
+    dashboard:
+      max-page-size: 100
+
+    # 评论体系静态基础参数（运行期场景开关、审核词库与限流见 DYNAMIC_GROUP/dcc-community-post.yaml）
+    comments:
+      rate-limit:
+        create-per-user-per-minute: 10
+        like-per-user-per-minute: 120
+      root-page-size: 20
+      reply-page-size: 100
+      content-max-codepoints: 1000
+      cursor-ttl-seconds: 900
+      cursor-key-id: "v1"
+      cursor-keys:
+        v1: "dev-only-change-me-cursor-key-32c"
+      request-body-max-bytes: 65536
+      request-timeout-ms: 4000
+      finalize-reserve-ms: 500
+      write-lock-timeout-ms: 1000
+      statement-timeout-ms: 1000
+      opportunity-lock-ttl-ms: 5000
+      audit:
+        # 可选值：local（本地敏感词/默认放行）| http（外部内容安全审核接口）
+        provider: "local"
+        policy-version: "v1"
+        total-timeout-ms: 3000
+        max-inflight-per-instance: 32
+        local:
+          default-allow: true
+          blocked-words: []
+        http:
+          endpoint: ""
+          api-key: ""
+          timeout-ms: 2000
+      auth:
+        # 内部服务凭证表已统一收口至 COMMON_GROUP/common-infra.yaml 的 base.security.service-credentials
+        timeout-ms: 1000
+      admin:
+        max-page: 1000
+        max-page-size: 100
+        max-keyword-graphemes: 100

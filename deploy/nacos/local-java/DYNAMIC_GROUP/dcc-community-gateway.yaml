@@ -1,0 +1,115 @@
+# ==============================================================================
+# community-gateway 动态热更新配置（本地开发环境 - local-java）
+# Nacos Namespace: local-java
+# Nacos Group:     DYNAMIC_GROUP
+# Nacos DataId:    dcc-community-gateway.yaml
+# 配置前缀：       echofeed.dcc.gateway
+# 说明：Feed 召回上限、排序权重、频道分页、准入门禁开关、Feed 降级开关与上传白名单，
+#       通过 Spring Cloud Alibaba 原生 spring.config.import + EnvironmentChangeEvent
+#       热更新（Binder 预校验原子快照），无需重启网关。
+# ==============================================================================
+
+echofeed:
+  dcc:
+    gateway:
+      community:
+        # 默认场景与合法场景白名单
+        default-scene: "discover"
+        valid-scenes:
+          - "discover"
+          - "featured"
+        # 是否启用多场景置顶 v2 语义
+        pin-v2-enabled: true
+        # 回滚开关：false 表示启用标准 SceneContract 管线
+        disable-scene-policy: false
+        # 连续曝光未点击触发降权的阈值次数
+        no-click-exposure-threshold: 3
+        # 社区入口点击态缓存有效期（天，合法范围 [7, 90]）
+        entry-click-ttl-days: 30
+        # 单次 Feed 刷取会话去重空闲有效期（分钟，合法范围 [5, 120]）
+        session-idle-ttl-minutes: 35
+        # 倒排索引单次召回上限（合法范围 [1, 1000]）
+        feed-recall-limit: 200
+        # 会话预过滤后进入详情/正排拉取的候选上限（合法范围 [1, 500]）
+        feed-fetch-limit: 100
+        # Redis/Pool 故障降级时调用 community-post /api/v1/posts/all 的拉取上限（合法范围 [1, 10000]）
+        all-posts-limit: 200
+        # 社区入口展示配置
+        entry:
+          enabled: true
+          title: "发现广场"
+          space-whitelist-ids: []
+          new-tag-online-start-unix: 0
+          new-tag-global-offline-unix: 0
+        # Feed 排序核心权重（热更新即时生效，无需重启网关）
+        ranking:
+          base: 50
+          pin-bonus: 200
+          recent-bonus: 100
+          no-click-penalty: -80
+          read-penalty: -500
+          min-valid-view: 10
+          recent-boost-limit: 70
+          recent-boost-cap-hr: 24
+          long-term-boost-limit: 20
+          long-term-boundary-hr: 168
+          pin-effective-hr: 24
+
+      # 分频道分页与互动频率参数
+      channels:
+        discover:
+          page-size-default: 20
+          page-size-max: 50
+          session-duration-minutes: 35
+          like-rate-limit-per-minute: 60
+        featured:
+          page-size-default: 10
+          page-size-max: 24
+          session-duration-minutes: 30
+          like-rate-limit-per-minute: 30
+
+      # 频道准入门禁与防沉迷开关（默认全局关闭 enabled: false 直接透传）
+      admission:
+        enabled: false
+        # 空间归属本地缓存时间（秒）
+        user-space-cache-ttl: 60
+        channels:
+          discover:
+            whitelist-enabled: false
+            space-whitelist-ids: []
+            time-range-enabled: false
+            control-time-start: 0
+            control-time-end: 0
+            daily-duration-limit-enabled: false
+            daily-duration-limit-seconds: 0
+            comments-enabled: true
+          featured:
+            whitelist-enabled: false
+            space-whitelist-ids: []
+            exempt-space-ids: []
+            time-range-enabled: false
+            control-time-start: 0
+            control-time-end: 1080
+            daily-duration-limit-enabled: false
+            daily-duration-limit-seconds: 1800
+            comments-enabled: true
+
+      # Feed 高可用降级开关（当 community-pool 或 Redis 异常时自动切换本地缓存 + community-post 全量兜底）
+      fallback:
+        enabled: true
+        use-local-cache: true
+        post-all-fallback-enabled: true
+        local-cache-ttl-seconds: 60
+
+      # 媒体预签名上传白名单热更新策略
+      upload:
+        max-file-size: 104857600
+        presign-ttl-seconds: 900
+        allowed-content-types:
+          - "image/jpeg"
+          - "image/png"
+          - "image/webp"
+          - "image/gif"
+          - "video/mp4"
+          - "video/quicktime"
+          - "video/webm"
