@@ -1,0 +1,54 @@
+# ==============================================================================
+# community-pool 动态热更新配置模板（生产环境 - prod-java）
+# Nacos Namespace: prod-java
+# Nacos Group:     DYNAMIC_GROUP
+# Nacos DataId:    dcc-community-pool.yaml
+# 配置前缀：       echofeed.dcc.pool
+# 说明：置顶时长、场景索引参数、排序权重与曝光未点降权/已读沉底参数、浏览时长门禁，
+#       通过 Spring Cloud Alibaba 原生 spring.config.import + EnvironmentChangeEvent
+#       热更新（Binder 预校验原子快照），无需重启 community-pool。
+# ==============================================================================
+
+echofeed:
+  dcc:
+    pool:
+      post:
+        # 置顶默认有效期（与 community-post 保持一致，原生支持 Spring Duration）
+        pin-duration: "72h"
+
+      community:
+        # 允许维护索引与统计的有效场景列表
+        valid-scenes:
+          - "discover"
+          - "featured"
+        # 开启防沉迷门禁时的每日浏览时长上限阈值（单位：秒，默认 1800 秒 = 30 分钟）
+        duration-lock-threshold: 1800
+        # 开启当日浏览时长累计的场景列表（写入 community:browse_duration:{scene}:{user_id}:{yyyyMMdd}）
+        browse-duration-scenes:
+          - "featured"
+        # 是否允许埋点事件同步修正正排点赞数（默认留空，由帖子变更事件保证唯一真相源）
+        sync-like-from-track-scenes: []
+
+      # 内容池推荐排序权重、曝光未点降权与已读沉底参数
+      ranking:
+        base: 50
+        pin-bonus: 200
+        recent-bonus: 100
+        no-click-exposure-threshold: 3
+        no-click-penalty: -80
+        read-penalty: -500
+        min-valid-view: 10
+        recent-boost-limit: 70
+        recent-boost-cap-hr: 24
+        long-term-boost-limit: 20
+        long-term-boundary-hr: 168
+        pin-effective-hr: 24
+
+      # 频道浏览时长上报静默时间窗控制（默认关闭）
+      channel-control:
+        enabled: false
+        channels:
+          featured:
+            # 距当天 CST 零点的分钟数；control-time-end < control-time-start 时窗口不生效
+            control-time-start: 0
+            control-time-end: -1

@@ -1,0 +1,92 @@
+# ==============================================================================
+# community-post 动态热更新配置模板（生产环境 - prod-java）
+# Nacos Namespace: prod-java
+# Nacos Group:     DYNAMIC_GROUP
+# Nacos DataId:    dcc-community-post.yaml
+# 配置前缀：       echofeed.dcc.post
+# 说明：置顶有效期、评论审核策略、评论/点赞限流参数、定时发布与分场景匿名词池，
+#       通过 Spring Cloud Alibaba 原生 spring.config.import + EnvironmentChangeEvent
+#       热更新（Binder 预校验原子快照），无需重启 community-post 服务。
+# ==============================================================================
+
+echofeed:
+  dcc:
+    post:
+      post:
+        # 帖子默认置顶有效期（原生支持 Spring Duration）
+        pin-duration: "72h"
+
+      # 评论审核热更新开关（配合 community-post.yaml 的 audit 配置使用）
+      comment-audit:
+        provider: "${COMMENT_AUDIT_PROVIDER:-local}"
+        default-allow: true
+        blocked-words: []
+
+      # 评论与点赞限流热更新参数
+      rate-limit:
+        create-comment-per-user-per-minute: 10
+        like-comment-per-user-per-minute: 120
+        like-post-per-user-per-minute: 60
+
+      # 定时发布 Worker 热更新开关
+      scheduled-publish:
+        enabled: true
+        scan-interval: "10s"
+
+      # 评论分场景动态开关与匿名身份词池
+      community-comments:
+        scenes:
+          discover:
+            enabled: true
+            submit-enabled: true
+            policy-version: "v1"
+            anonymous-identity:
+              atmosphere-words:
+                - "清风"
+                - "微光"
+                - "晨露"
+                - "松影"
+              action-words:
+                - "漫步"
+                - "倾听"
+                - "思考"
+                - "探索"
+              celestial-words:
+                - "星河"
+                - "流云"
+                - "朝阳"
+                - "新月"
+              neutral-roles:
+                - "旅人"
+                - "读者"
+                - "创作者"
+                - "观察者"
+              prohibited-combinations: []
+              avatar-pool: []
+          featured:
+            enabled: true
+            submit-enabled: true
+            policy-version: "v1"
+            anonymous-identity:
+              atmosphere-words:
+                - "清风"
+                - "微光"
+                - "晨露"
+                - "松影"
+              action-words:
+                - "漫步"
+                - "倾听"
+                - "思考"
+                - "探索"
+              celestial-words:
+                - "星河"
+                - "流云"
+                - "朝阳"
+                - "新月"
+              neutral-roles:
+                - "旅人"
+                - "读者"
+                - "创作者"
+                - "观察者"
+              prohibited-combinations: []
+              avatar-pool: []

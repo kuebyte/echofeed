@@ -1,0 +1,112 @@
+# ==============================================================================
+# community-gateway 服务专属静态配置模板（生产环境 - prod-java）
+# Nacos Namespace: prod-java
+# Nacos Group:     SERVICE_GROUP
+# Nacos DataId:    community-gateway.yaml
+# 说明：外部域名通过环境变量占位符注入；内部微服务通信统一走 Nacos Discovery + OpenFeign，
+#       共享令牌由 COMMON_GROUP/common-infra.yaml 单一凭据源管理，零重复平铺。
+# ==============================================================================
+
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: "UTF-8"
+      force: true
+
+management:
+  server:
+    port: 9080
+  metrics:
+    tags:
+      application: "community-gateway"
+
+spring:
+  application:
+    name: "community-gateway"
+  # OpenFeign 按 contextId 差异化超时预算（全局连接池与默认值继承 COMMON_GROUP/common-infra.yaml）
+  cloud:
+    openfeign:
+      client:
+        config:
+          accountClient:
+            connect-timeout: 800
+            read-timeout: 2500
+            follow-redirects: false
+          communityPoolClient:
+            connect-timeout: 500
+            read-timeout: 2000
+            follow-redirects: false
+          communityPostClient:
+            connect-timeout: 1000
+            read-timeout: 3000
+            follow-redirects: false
+          communityPinClient:
+            # 严格保持 50ms 多场景置顶快速失败预算
+            connect-timeout: 50
+            read-timeout: 50
+            follow-redirects: false
+          communityPostProxyClient:
+            connect-timeout: 1000
+            read-timeout: 3000
+            follow-redirects: false
+          communityCommentClient:
+            # 严格保持评论含三方审核 6.5s 预算
+            connect-timeout: 1000
+            read-timeout: 6500
+            follow-redirects: false
+          contributionRankClient:
+            # 严格保持贡献榜 5s 预算
+            connect-timeout: 1000
+            read-timeout: 5000
+            follow-redirects: false
+
+base:
+  # 关闭通用默认全局异常处理器，由网关专属 GatewayExceptionHandler 输出兼容信封
+  core:
+    global-exception-handler:
+      enabled: false
+
+  storage:
+    enabled: true
+
+  # OpenFeign 调用方服务名声明（令牌继承 COMMON_GROUP/common-infra.yaml）
+  feign:
+    service-name: "community-gateway"
+
+echofeed:
+  # community-gateway 生产业务参数
+  gateway:
+    cluster-size: 2
+    web-base-url: "${WEB_BASE_URL:-http://127.0.0.1:3000}"
+
+    # 鉴权策略（支持游客免登浏览公开 Feed）
+    auth:
+      allow-guest-feed: true
+      verify-remote: false
+
+    # 进程内 L1 本地降级缓存
+    local-cache:
+      maximum-size: 50000
+      expire-after-write: "60s"
+
+    # 下游微服务发现模式配置（强制走 Nacos 服务发现，零重复凭据）
+    downstream:
+      use-discovery: true
+      community-post:
+        service-name: "community-post"
+        comment-service-name: "community-gateway"
+        timeout-ms: 6500
+        request-body-max-bytes: 65536
+      community-pool:
+        service-name: "community-pool"
+        timeout-ms: 3000
+
+    # Feed 多场景召回通道声明
+    feed-strategy:
+      discover:
+        recall-channels:
+          - "discover_recall"
+      featured:
+        recall-channels:
+          - "featured_recall"

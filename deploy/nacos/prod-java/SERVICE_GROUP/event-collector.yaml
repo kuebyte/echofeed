@@ -1,0 +1,67 @@
+# ==============================================================================
+# event-collector 服务专属静态配置模板（生产环境 - prod-java）
+# Nacos Namespace: prod-java
+# Nacos Group:     SERVICE_GROUP
+# Nacos DataId:    event-collector.yaml
+# 说明：生产环境默认校验并覆盖 JWT user_id 防伪造；
+#       JWT 与内部令牌统一由 COMMON_GROUP/common-infra.yaml 管理，零重复平铺。
+# ==============================================================================
+
+server:
+  port: 8086
+  servlet:
+    encoding:
+      charset: "UTF-8"
+      force: true
+
+management:
+  server:
+    port: 9086
+  metrics:
+    tags:
+      application: "event-collector"
+
+spring:
+  application:
+    name: "event-collector"
+  # OpenFeign 下游差异化超时（全局连接池与默认值继承 COMMON_GROUP/common-infra.yaml）
+  cloud:
+    openfeign:
+      client:
+        config:
+          accountClient:
+            connect-timeout: 800
+            read-timeout: 2500
+            follow-redirects: false
+
+base:
+  storage:
+    enabled: false
+
+echofeed:
+  # event-collector 生产业务配置
+  collector:
+    # 单次上报请求体字节上限（10 MiB，观测与拦截模式统一生效）
+    max-request-body-bytes: 10485760
+
+    # 生产环境默认对非法/伪造 Token 返回 401
+    auth:
+      reject-invalid-token: true
+      allow-anonymous: true
+      verify-remote: false
+
+    # Kafka 多 Topic 路由默认值（生产批处理参数统一复用 spring.kafka.producer.*）
+    kafka:
+      topics:
+        community: "community.track.events"
+        duration: "track.page.duration"
+        general: "track.general.events"
+        user-profile: "track.user.profile"
+
+    # 分钟级高频埋点统计与 Redis Top500 频控配置
+    marking-frequency:
+      queue-capacity: 16384
+      uid-key-prefix: "collector:freq:uid:"
+      device-key-prefix: "collector:freq:device:"
+      key-ttl: "24h"
+      top-limit: 500
