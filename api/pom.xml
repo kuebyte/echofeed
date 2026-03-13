@@ -19,5 +19,6 @@
 
     <modules>
         <module>account-api</module>
+        <module>community-pool-api</module>
     </modules>
 </project>
