@@ -18,5 +18,6 @@
     <description>微服务间纯 OpenFeign RPC 契约聚合模块（零业务逻辑、零中间件实现依赖）</description>
 
     <modules>
+        <module>account-api</module>
     </modules>
 </project>
