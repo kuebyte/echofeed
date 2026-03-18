@@ -1,0 +1,138 @@
+# ==============================================================================
+# event-collector 本地默认启动配置
+# 说明：运行期通过 optional:nacos 自动接入 Nacos local-java 命名空间的三层配置，
+#       同时保留完整本地默认值，支持无 Nacos 环境下独立启动与单元测试。
+# ==============================================================================
+
+server:
+  port: 8086
+  shutdown: graceful
+  servlet:
+    encoding:
+      charset: "UTF-8"
+      force: true
+
+management:
+  server:
+    port: 9086
+  endpoints:
+    web:
+      exposure:
+        include: "health,info,prometheus,metrics"
+  endpoint:
+    health:
+      show-details: "always"
+      probes:
+        enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: "event-collector"
+
+spring:
+  application:
+    name: "event-collector"
+  lifecycle:
+    timeout-per-shutdown-phase: "15s"
+  threads:
+    # 启用 Java 21 虚拟线程，提升高并发埋点上报吞吐能力
+    virtual:
+      enabled: true
+  jackson:
+    time-zone: "Asia/Shanghai"
+    date-format: "yyyy-MM-dd'T'HH:mm:ssXXX"
+  cloud:
+    nacos:
+      server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      config:
+        namespace: ${NACOS_NAMESPACE:local-java}
+        group: "SERVICE_GROUP"
+        file-extension: "yaml"
+        import-check:
+          enabled: false
+      discovery:
+        namespace: ${NACOS_NAMESPACE:local-java}
+        group: "SERVICE_GROUP"
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+    openfeign:
+      httpclient:
+        max-connections: 200
+        max-connections-per-route: 50
+        hc5:
+          enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 1000
+            read-timeout: 3000
+            follow-redirects: false
+          accountClient:
+            connect-timeout: 800
+            read-timeout: 2500
+            follow-redirects: false
+  config:
+    import:
+      - optional:nacos:common-infra.yaml?group=COMMON_GROUP&refreshEnabled=true
+      - optional:nacos:event-collector.yaml?group=SERVICE_GROUP&refreshEnabled=true
+      - optional:nacos:dcc-event-collector.yaml?group=DYNAMIC_GROUP&refreshEnabled=true
+  data:
+    redis:
+      host: "127.0.0.1"
+      port: 6379
+      database: 0
+      username: ""
+      password: ""
+      timeout: "3s"
+      connect-timeout: "5s"
+  kafka:
+    bootstrap-servers: "127.0.0.1:9092"
+    producer:
+      key-serializer: "org.apache.kafka.common.serialization.StringSerializer"
+      value-serializer: "org.apache.kafka.common.serialization.StringSerializer"
+      acks: "1"
+      retries: 3
+      batch-size: 16384
+      properties:
+        linger.ms: 10
+        # 严格满足 Kafka 构造约束：delivery.timeout.ms >= request.timeout.ms + linger.ms
+        request.timeout.ms: 15000
+        delivery.timeout.ms: 60000
+
+base:
+  security:
+    jwt:
+      secret: ""
+      issuer: "echofeed-account"
+    internal-token: ""
+  feign:
+    enabled: true
+    disable-redirects: true
+
+echofeed:
+  collector:
+    max-request-body-bytes: 10485760
+    auth:
+      reject-invalid-token: false
+      allow-anonymous: true
+      verify-remote: false
+    kafka:
+      topics:
+        community: "community.track.events"
+        duration: "track.page.duration"
+        general: "track.general.events"
+        user-profile: "track.user.profile"
+      send-timeout-ms: 5000
+    marking-frequency:
+      enabled: true
+      queue-capacity: 4096
+      drain-batch-size: 64
+      shutdown-drain-timeout-ms: 5000
+      uid-key-prefix: "collector:freq:uid:"
+      device-key-prefix: "collector:freq:device:"
+      key-ttl: "24h"
+      top-limit: 500

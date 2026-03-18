@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.echofeed</groupId>
+        <artifactId>services</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>event-collector</artifactId>
+    <packaging>jar</packaging>
+
+    <name>EchoFeed Event Collector</name>
+    <description>前端埋点采集、可选 JWT 防伪造验签、多 Topic Kafka 批量异步分流与分钟级 Top500 频控监控服务</description>
+
+    <dependencies>
+        <!-- 通用基础设施底座（java-base）与用户中心 OpenFeign 契约 -->
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-core-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-security-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-feign-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-redis-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.echofeed</groupId>
+            <artifactId>account-api</artifactId>
+        </dependency>
+
+        <!-- Spring Boot Web、JSR-303 入参校验与 OpenAPI 3 文档 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+
+        <!-- Actuator 健康探针与 Prometheus 指标暴露 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <!-- Spring Kafka 多 Topic 异步批量生产者 -->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
+
+        <!-- Nacos 原生配置中心（spring.config.import 热刷新）、服务发现与客户端负载均衡 -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
+
+        <!-- 单元测试 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

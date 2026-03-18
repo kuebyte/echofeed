@@ -18,5 +18,6 @@
     <description>EchoFeed 内容社区后端 5 个业务微服务聚合父模块</description>
 
     <modules>
+        <module>event-collector</module>
     </modules>
 </project>
