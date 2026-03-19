@@ -1,0 +1,42 @@
+# 测试环境配置：关闭 Nacos、Redis 与 Kafka 自动装配，支持完全离线运行单测
+spring:
+  config:
+    import: ""
+  cloud:
+    nacos:
+      config:
+        enabled: false
+      discovery:
+        enabled: false
+  autoconfigure:
+    exclude:
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+
+management:
+  server:
+    port: 0
+
+base:
+  security:
+    jwt:
+      secret: "dev-only-change-me-jwt-secret-32chars"
+      issuer: "echofeed-account"
+    internal-token: "dev-only-change-me-internal-token"
+
+echofeed:
+  collector:
+    auth:
+      reject-invalid-token: false
+      allow-anonymous: true
+      verify-remote: false
+    marking-frequency:
+      enabled: true
+      queue-capacity: 64
+      drain-batch-size: 32
+      shutdown-drain-timeout-ms: 2000
+      uid-key-prefix: "collector:freq:uid:"
+      device-key-prefix: "collector:freq:device:"
+      key-ttl: "24h"
+      top-limit: 500
