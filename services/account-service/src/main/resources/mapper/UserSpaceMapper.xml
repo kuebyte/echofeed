@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.account.mapper.UserSpaceMapper">
+
+    <!-- 用户所属空间联表投影显式列清单 -->
+    <sql id="userSpaceDetailColumns">
+        us.user_id,
+        us.space_id,
+        s.name,
+        s.slug,
+        s.description,
+        s.avatar_url,
+        s.visibility,
+        s.status,
+        us.member_role,
+        us.joined_at
+    </sql>
+
+    <!-- 查询单个用户所属的全部启用空间（按加入时间升序、空间 ID 升序稳定排序） -->
+    <select id="listUserSpaces" resultType="com.echofeed.account.entity.UserSpaceDetailRow">
+        SELECT
+            <include refid="userSpaceDetailColumns"/>
+        FROM user_spaces AS us
+        INNER JOIN spaces AS s ON s.id = us.space_id
+        WHERE us.user_id = #{userId}
+          AND s.status = 1
+        ORDER BY us.joined_at ASC, us.space_id ASC
+    </select>
+
+    <!-- 批量查询多个用户所属的全部启用空间（空集合防护避免生成非法 IN () 语法） -->
+    <select id="listSpacesByUserIds" resultType="com.echofeed.account.entity.UserSpaceDetailRow">
+        SELECT
+            <include refid="userSpaceDetailColumns"/>
+        FROM user_spaces AS us
+        INNER JOIN spaces AS s ON s.id = us.space_id
+        WHERE
+        <choose>
+            <when test="userIds != null and userIds.size() > 0">
+                us.user_id IN
+                <foreach collection="userIds" item="uid" open="(" separator="," close=")">
+                    #{uid}
+                </foreach>
+                AND s.status = 1
+            </when>
+            <otherwise>
+                1 = 0
+            </otherwise>
+        </choose>
+        ORDER BY us.user_id ASC, us.joined_at ASC, us.space_id ASC
+    </select>
+
+    <!-- 查询单个用户的主空间 ID（取加入时间最早的首个启用空间） -->
+    <select id="selectPrimarySpaceId" resultType="java.lang.Long">
+        SELECT us.space_id
+        FROM user_spaces AS us
+        INNER JOIN spaces AS s ON s.id = us.space_id
+        WHERE us.user_id = #{userId}
+          AND s.status = 1
+        ORDER BY us.joined_at ASC, us.space_id ASC
+        LIMIT 1
+    </select>
+
+</mapper>
