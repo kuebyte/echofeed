@@ -1,0 +1,145 @@
+# ==============================================================================
+# account-service 服务本地启动基础配置
+# 运行时优先从 Nacos local-java 命名空间拉取：
+#   1. COMMON_GROUP / common-infra.yaml（公共基础设施、Redis、统一安全凭据）
+#   2. SERVICE_GROUP / account-service.yaml（端口、PG 数据源、bcrypt/缓存/默认空间、分布式发号器）
+# 使用 optional:nacos:... 保证单测与无 Nacos 离线环境亦可正常启动。
+# ==============================================================================
+
+server:
+  port: 8081
+  shutdown: graceful
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+management:
+  server:
+    port: 9081
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: account-service
+
+spring:
+  application:
+    name: account-service
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
+  threads:
+    # 启用 JDK 21 虚拟线程
+    virtual:
+      enabled: true
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd'T'HH:mm:ssXXX
+
+  cloud:
+    nacos:
+      server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      config:
+        namespace: ${NACOS_NAMESPACE:local-java}
+        group: SERVICE_GROUP
+        file-extension: yaml
+        import-check:
+          enabled: false
+      discovery:
+        namespace: ${NACOS_NAMESPACE:local-java}
+        group: SERVICE_GROUP
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+
+  config:
+    import:
+      - optional:nacos:common-infra.yaml?group=COMMON_GROUP&refreshEnabled=true
+      - optional:nacos:account-service.yaml?group=SERVICE_GROUP&refreshEnabled=true
+
+  # 本地回退默认数据源（Nacos 在线时由 account-service.yaml 覆盖）
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${ACCOUNT_DB:account}?sslmode=disable
+    username: ${PG_USER:root}
+    password: ${PG_PASSWORD:}
+    hikari:
+      pool-name: account-service-hikari
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      connection-timeout: 5000
+      connection-init-sql: "SET TIME ZONE 'Asia/Shanghai'"
+
+  # 本地回退默认 Redis 连接（纯 Redisson StringCodec）
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+      connect-timeout: 5s
+
+# SpringDoc OpenAPI 3（本地默认开启，生产环境由 prod-java Nacos 配置关闭）
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+base:
+  # 统一安全凭据源（与 COMMON_GROUP/common-infra.yaml 对齐，离线默认值保障无 Nacos 可运行）
+  security:
+    jwt:
+      secret: ${JWT_SECRET:dev-only-change-me-jwt-secret-32chars}
+      issuer: echofeed-account
+      access-ttl: 24h
+      refresh-ttl: 168h
+      clock-skew-seconds: 5
+      blacklist-key-prefix: "account:jwt:blacklist:"
+    internal-token: ${INTERNAL_SERVICE_TOKEN:dev-only-change-me-internal-token}
+  id:
+    enabled: true
+    table-name: id_segments
+    preload-threshold: 0.2
+    default-step: 1000
+    obfuscation:
+      enabled: true
+      secret: ${ID_OBFUSCATION_SECRET:dev-only-change-me-id-obfuscation-secret-32chars}
+      bits: 60
+    dynamic-step:
+      enabled: true
+    biz-tags:
+      - biz-tag: user_id
+        step: 1000
+        description: "用户主键 ID"
+      - biz-tag: space_id
+        step: 1000
+        description: "空间主键 ID"
+      - biz-tag: user_space_id
+        step: 1000
+        description: "用户空间关系主键 ID"
+
+echofeed:
+  account:
+    bcrypt-cost: 10
+    profile-cache-ttl: 5m
+    profile-cache-key-prefix: "account:user:profile:"
+    default-space-slug: public-square

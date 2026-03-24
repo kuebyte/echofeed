@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.echofeed</groupId>
+        <artifactId>services</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>account-service</artifactId>
+    <packaging>jar</packaging>
+
+    <name>EchoFeed Account Service</name>
+    <description>通用内容社区账号认证、JWT 黑名单、个人资料缓存与空间/圈子管理微服务（Java 21）</description>
+
+    <dependencies>
+        <!-- 通用基础设施底座（java-base）与共享契约模块（解除对旧客户端 SDK 的反向自依赖） -->
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-core-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-security-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-mybatis-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-redis-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-id-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.echofeed</groupId>
+            <artifactId>account-api</artifactId>
+        </dependency>
+
+        <!-- Spring Boot Web / 参数校验 / Actuator / Prometheus / OpenAPI 3 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+
+        <!-- MapStruct 编译期零反射对象转换（注解处理器由父 POM 统一编排） -->
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+
+        <!-- 轻量 BCrypt 密码加密（不引入 Spring Security Web 过滤链，支持标准 $2a$ 密码哈希） -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+
+        <!-- PostgreSQL 运行时驱动（MyBatis-Plus 与分页/填充底座由 base-mybatis-starter 统一引入） -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Nacos 隔离命名空间配置加载与服务注册发现（父工程已排除 druid-spring-boot-starter） -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
+
+        <!-- 测试依赖：Spring Boot Test + H2（PostgreSQL 兼容模式离线集成测试） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 打包可执行 Spring Boot Fat JAR（供 deploy/scripts/start_java_stack.sh 归档拉起） -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
