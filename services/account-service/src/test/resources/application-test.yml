@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: account-service
+  threads:
+    virtual:
+      enabled: true
+  config:
+    import: ""
+  cloud:
+    nacos:
+      config:
+        enabled: false
+      discovery:
+        enabled: false
+  autoconfigure:
+    exclude:
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - io.github.kuebyte.base.redis.autoconfigure.BaseRedisAutoConfiguration
+      - io.github.kuebyte.base.redis.autoconfigure.BaseRedisHelpersAutoConfiguration
+  datasource:
+    driver-class-name: org.h2.Driver
+    url: jdbc:h2:mem:account_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-h2.sql
+
+management:
+  server:
+    port: -1
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+base:
+  id:
+    enabled: false
+  security:
+    jwt:
+      secret: "test-only-jwt-secret-32-chars-ok!"
+      issuer: "echofeed-account"
+      access-ttl: 2h
+      refresh-ttl: 24h
+      clock-skew-seconds: 5
+      blacklist-key-prefix: "account:jwt:blacklist:"
+    internal-token: "test-internal-service-token"
+
+echofeed:
+  account:
+    bcrypt-cost: 10
+    profile-cache-ttl: 5m
+    profile-cache-key-prefix: "account:user:profile:"
+    default-space-slug: "public-square"
+    redis-cache:
+      enabled: false
