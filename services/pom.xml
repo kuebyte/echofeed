@@ -20,5 +20,6 @@
     <modules>
         <module>event-collector</module>
         <module>account-service</module>
+        <module>community-pool</module>
     </modules>
 </project>

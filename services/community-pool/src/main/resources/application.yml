@@ -1,0 +1,178 @@
+# ==============================================================================
+# community-pool 本地默认与 Nacos 导入配置
+# 支持四种运行 Profile：all（默认合跑）/ api / event-consumer / report-consumer
+# Nacos 采用 optional:nacos 导入，保证本地开发与单元测试无 Nacos 亦可独立运行。
+# ==============================================================================
+
+spring:
+  application:
+    name: "community-pool"
+  profiles:
+    default: "all"
+  threads:
+    virtual:
+      enabled: true
+  cloud:
+    nacos:
+      server-addr: "${NACOS_ADDR:127.0.0.1:8848}"
+      username: "${NACOS_USERNAME:nacos}"
+      password: "${NACOS_PASSWORD:nacos}"
+      config:
+        namespace: "${NACOS_NAMESPACE:local-java}"
+        group: "SERVICE_GROUP"
+        file-extension: "yaml"
+        import-check:
+          enabled: false
+      discovery:
+        namespace: "${NACOS_NAMESPACE:local-java}"
+        group: "SERVICE_GROUP"
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+  config:
+    import:
+      - "optional:nacos:common-infra.yaml?group=COMMON_GROUP&refreshEnabled=true"
+      - "optional:nacos:community-pool.yaml?group=SERVICE_GROUP&refreshEnabled=true"
+      - "optional:nacos:dcc-community-pool.yaml?group=DYNAMIC_GROUP&refreshEnabled=true"
+  datasource:
+    driver-class-name: "org.postgresql.Driver"
+    url: "jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${COMMUNITY_DB:community}?sslmode=disable"
+    username: "${PG_USER:root}"
+    password: "${PG_PASSWORD:}"
+    hikari:
+      pool-name: "community-pool-hikari"
+      minimum-idle: 5
+      maximum-pool-size: 30
+      connection-timeout: 5000
+      connection-init-sql: "SET TIME ZONE 'Asia/Shanghai'"
+  data:
+    redis:
+      host: "${REDIS_HOST:127.0.0.1}"
+      port: ${REDIS_PORT:6379}
+      database: 0
+      password: "${REDIS_PASSWORD:}"
+      timeout: "3s"
+      connect-timeout: "5s"
+  kafka:
+    bootstrap-servers: "${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}"
+    consumer:
+      key-deserializer: "org.apache.kafka.common.serialization.StringDeserializer"
+      value-deserializer: "org.apache.kafka.common.serialization.StringDeserializer"
+      auto-offset-reset: "earliest"
+      enable-auto-commit: false
+      properties:
+        session.timeout.ms: 30000
+
+server:
+  port: 8083
+  shutdown: graceful
+  servlet:
+    encoding:
+      charset: "UTF-8"
+      force: true
+
+management:
+  server:
+    port: 9083
+  endpoints:
+    web:
+      exposure:
+        include: "health,info,prometheus,metrics"
+  endpoint:
+    health:
+      show-details: "always"
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: "community-pool"
+
+mybatis-plus:
+  mapper-locations:
+    - "classpath*:/mapper/**/*.xml"
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+base:
+  security:
+    internal-token: "${INTERNAL_SERVICE_TOKEN:}"
+
+echofeed:
+  pool:
+    active-profile: "all"
+    require-internal-token: false
+    startup-migration-enabled: true
+    session-ttl-seconds: 1800
+    default-scene: "discover"
+    valid-scenes:
+      - "discover"
+      - "featured"
+    scenes:
+      discover:
+        mode: "full"
+        inverted-key: "community:feed:inverted:discover"
+        browse-duration-enabled: false
+        sync-like-from-track: false
+      featured:
+        mode: "lite"
+        inverted-key: "community:feed:inverted:featured"
+        browse-duration-enabled: true
+        sync-like-from-track: false
+    kafka:
+      post-event-consumer:
+        group-id: "community-pool-event-consumer"
+        topics:
+          - "community.post.events"
+        auto-offset-reset: "earliest"
+        batch-size: 100
+        batch-time-ms: 200
+        retry-interval-ms: 1000
+        session-timeout-ms: 30000
+        concurrency: 1
+      report-event-consumer:
+        group-id: "community-pool-report-consumer"
+        topics:
+          - "community.track.events"
+        auto-offset-reset: "earliest"
+        batch-size: 200
+        batch-time-ms: 200
+        retry-interval-ms: 1000
+        session-timeout-ms: 30000
+        concurrency: 1
+
+---
+# 独立事件消费进程 Profile（与 start_java_stack.sh --pool-split :9084 健康探针对齐）
+spring:
+  config:
+    activate:
+      on-profile: "event-consumer"
+server:
+  port: 9084
+management:
+  server:
+    port: 9084
+
+---
+# 独立埋点消费进程 Profile（与 start_java_stack.sh --pool-split :9085 健康探针对齐）
+spring:
+  config:
+    activate:
+      on-profile: "report-consumer"
+server:
+  port: 9085
+management:
+  server:
+    port: 9085
+
+---
+# 拆跑消费节点不暴露 HTTP 业务接口，强制关闭 Nacos 服务注册防止负载均衡路由 404，同时保留 Nacos 配置中心正常拉取
+spring:
+  config:
+    activate:
+      on-profile: "event-consumer | report-consumer"
+  cloud:
+    nacos:
+      config:
+        enabled: true
+      discovery:
+        register-enabled: false

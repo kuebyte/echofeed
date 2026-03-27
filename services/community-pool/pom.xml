@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.echofeed</groupId>
+        <artifactId>services</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>community-pool</artifactId>
+    <packaging>jar</packaging>
+
+    <name>EchoFeed Community Pool Service</name>
+    <description>内容池索引查询、排序推荐、数据恢复与双 Kafka 消费微服务（支持 all / api / event-consumer / report-consumer 多 Profile 运行）</description>
+
+    <dependencies>
+        <!-- 内容池 OpenFeign 契约与强类型共享 DTO -->
+        <dependency>
+            <groupId>com.echofeed</groupId>
+            <artifactId>community-pool-api</artifactId>
+        </dependency>
+
+        <!-- 公共底座模块（纯 Redisson StringCodec / 统一安全令牌 / MyBatis-Plus 拦截器与填充） -->
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-core-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-security-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-mybatis-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-redis-starter</artifactId>
+        </dependency>
+
+        <!-- Web / 参数校验 / OpenAPI 文档 / MapStruct / Actuator 与 Prometheus 指标 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <!-- Nacos 配置中心与服务发现（无冗余依赖排除，由父 POM 统一托管） -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
+
+        <!-- Kafka 消费与死信投递 -->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
+
+        <!-- PostgreSQL JDBC 驱动 -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+        </dependency>
+
+        <!-- 单元测试 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
