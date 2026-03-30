@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.pool.mapper.LiteRankMapper">
+
+    <insert id="upsertForward">
+        INSERT INTO community_post_rank_forward (post_id, publish_time, real_like_count, status, created_at, updated_at)
+        VALUES (#{postId}, #{publishTime}, #{realLikeCount}, #{status}, NOW(), NOW())
+        ON CONFLICT (post_id) DO UPDATE SET
+            publish_time = CASE
+                WHEN EXCLUDED.publish_time &gt; 0 THEN EXCLUDED.publish_time
+                ELSE community_post_rank_forward.publish_time
+            END,
+            real_like_count = CASE
+                WHEN #{updateLikeCount} THEN EXCLUDED.real_like_count
+                ELSE community_post_rank_forward.real_like_count
+            END,
+            status = EXCLUDED.status,
+            updated_at = NOW()
+    </insert>
+
+    <update id="updateForwardLikeCount">
+        UPDATE community_post_rank_forward
+        SET real_like_count = #{realLikeCount},
+            updated_at = NOW()
+        WHERE post_id = #{postId}
+    </update>
+
+    <delete id="deleteForward">
+        DELETE FROM community_post_rank_forward
+        WHERE post_id = #{postId}
+    </delete>
+
+    <insert id="upsertReverse">
+        INSERT INTO community_post_rank_reverse (rank_name, post_id, publish_time, offline_status, created_at, updated_at)
+        VALUES (#{rankName}, #{postId}, #{publishTime}, #{offlineStatus}, NOW(), NOW())
+        ON CONFLICT (rank_name, post_id) DO UPDATE SET
+            publish_time = CASE
+                WHEN EXCLUDED.publish_time &gt; 0 THEN EXCLUDED.publish_time
+                ELSE community_post_rank_reverse.publish_time
+            END,
+            offline_status = EXCLUDED.offline_status,
+            updated_at = NOW()
+    </insert>
+
+    <delete id="deleteReverse">
+        DELETE FROM community_post_rank_reverse
+        WHERE rank_name = #{rankName}
+          AND post_id = #{postId}
+    </delete>
+
+</mapper>

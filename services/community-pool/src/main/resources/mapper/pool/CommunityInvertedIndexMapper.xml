@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.pool.mapper.CommunityInvertedIndexMapper">
+
+    <sql id="Base_Column_List">
+        id, index_type, index_name, post_id, publish_time, created_at
+    </sql>
+
+    <insert id="upsert">
+        INSERT INTO community_post_inverted_index (index_type, index_name, post_id, publish_time, created_at)
+        VALUES (#{indexType}, #{indexName}, #{postId}, #{publishTime}, NOW())
+        ON CONFLICT (index_name, post_id) DO UPDATE SET
+            publish_time = EXCLUDED.publish_time
+    </insert>
+
+    <insert id="insertIgnore">
+        INSERT INTO community_post_inverted_index (index_type, index_name, post_id, publish_time, created_at)
+        VALUES (#{indexType}, #{indexName}, #{postId}, #{publishTime}, NOW())
+        ON CONFLICT (index_name, post_id) DO NOTHING
+    </insert>
+
+    <!-- 冷启动迁移批量幂等写入，消除逐条循环 INSERT -->
+    <insert id="insertIgnoreBatch">
+        INSERT INTO community_post_inverted_index (index_type, index_name, post_id, publish_time, created_at)
+        VALUES
+        <foreach collection="items" item="item" separator=",">
+            (#{item.indexType}, #{item.indexName}, #{item.postId}, #{item.publishTime}, NOW())
+        </foreach>
+        ON CONFLICT (index_name, post_id) DO NOTHING
+    </insert>
+
+    <!-- 原子 CTE 迁移索引归属（删源行 + 插目标行 + ON CONFLICT DO NOTHING） -->
+    <insert id="updateIndexName">
+        WITH moved AS (
+            DELETE FROM community_post_inverted_index
+            WHERE post_id = #{postId}
+              AND index_name = #{oldIndexName}
+            RETURNING publish_time
+        )
+        INSERT INTO community_post_inverted_index (index_type, index_name, post_id, publish_time, created_at)
+        SELECT #{newIndexType}, #{newIndexName}, #{postId}, publish_time, NOW()
+        FROM moved
+        ON CONFLICT (index_name, post_id) DO NOTHING
+    </insert>
+
+    <delete id="deleteByPostId">
+        DELETE FROM community_post_inverted_index
+        WHERE index_name = #{indexName}
+          AND post_id = #{postId}
+    </delete>
+
+    <select id="findByIndexName" resultType="com.echofeed.pool.entity.CommunityInvertedIndexEntity">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM community_post_inverted_index
+        WHERE index_name = #{indexName}
+        ORDER BY publish_time DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findByIndexNamePageAfter" resultType="com.echofeed.pool.entity.CommunityInvertedIndexEntity">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM community_post_inverted_index
+        WHERE index_name = #{indexName}
+          AND post_id &gt; #{afterPostId}
+        ORDER BY post_id ASC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

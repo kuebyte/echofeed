@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.pool.mapper.PostTagRelationMapper">
+
+    <select id="findTagsByPostIds" resultType="com.echofeed.pool.entity.PostTagJoinRow">
+        SELECT ptr.post_id,
+               t.id AS tag_id,
+               t.name,
+               t.category_id,
+               t.status,
+               t.is_deleted,
+               t.content_source
+        FROM post_tag_relations AS ptr
+        JOIN tags t ON t.id = ptr.tag_id
+        <where>
+            <choose>
+                <when test="postIds != null and !postIds.isEmpty()">
+                    ptr.post_id IN
+                    <foreach collection="postIds" item="pid" open="(" separator="," close=")">
+                        #{pid}
+                    </foreach>
+                </when>
+                <otherwise>
+                    1 = 0
+                </otherwise>
+            </choose>
+        </where>
+    </select>
+
+</mapper>

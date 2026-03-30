@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.pool.mapper.PostStatisticsMapper">
+
+    <sql id="Base_Column_List">
+        id, post_id, valid_view_count, finish_read_count, exposure_count, page_view_count, updated_at
+    </sql>
+
+    <select id="findByPostIds" resultType="com.echofeed.pool.entity.PostStatisticsEntity">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM post_statistics
+        <where>
+            <choose>
+                <when test="postIds != null and !postIds.isEmpty()">
+                    post_id IN
+                    <foreach collection="postIds" item="pid" open="(" separator="," close=")">
+                        #{pid}
+                    </foreach>
+                </when>
+                <otherwise>
+                    1 = 0
+                </otherwise>
+            </choose>
+        </where>
+    </select>
+
+    <!-- 防外键毒丸批量自增 UPSERT：通过 VALUES JOIN posts 过滤已硬删除或不存在的 post_id -->
+    <insert id="incrementCountersBatch">
+        INSERT INTO post_statistics (post_id, valid_view_count, finish_read_count, exposure_count, page_view_count, updated_at)
+        SELECT v.post_id,
+               v.valid_view_count,
+               v.finish_read_count,
+               v.exposure_count,
+               v.page_view_count,
+               FLOOR(EXTRACT(EPOCH FROM NOW()))::BIGINT
+        FROM (VALUES
+            <foreach collection="items" item="item" separator=",">
+                (CAST(#{item.postId} AS BIGINT),
+                 CAST(#{item.validViewDelta} AS BIGINT),
+                 CAST(#{item.finishReadDelta} AS BIGINT),
+                 CAST(#{item.exposureCountDelta} AS BIGINT),
+                 CAST(#{item.pageViewDelta} AS BIGINT))
+            </foreach>
+        ) AS v(post_id, valid_view_count, finish_read_count, exposure_count, page_view_count)
+        JOIN posts p ON p.id = v.post_id
+        ON CONFLICT (post_id) DO UPDATE SET
+            valid_view_count  = post_statistics.valid_view_count  + EXCLUDED.valid_view_count,
+            finish_read_count = post_statistics.finish_read_count + EXCLUDED.finish_read_count,
+            exposure_count    = post_statistics.exposure_count    + EXCLUDED.exposure_count,
+            page_view_count   = post_statistics.page_view_count   + EXCLUDED.page_view_count,
+            updated_at        = FLOOR(EXTRACT(EPOCH FROM NOW()))::BIGINT
+    </insert>
+
+</mapper>

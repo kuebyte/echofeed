@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.pool.mapper.PostMapper">
+
+    <!-- 显式结果映射：仅绑定数组与 JSONB 专用 TypeHandler，其余字段遵循下划线转驼峰映射 -->
+    <resultMap id="postEntityResultMap" type="com.echofeed.pool.entity.PostEntity">
+        <id column="id" property="id"/>
+        <result column="target_audience" property="targetAudience"
+                typeHandler="io.github.kuebyte.base.mybatis.typehandler.SmallIntArrayTypeHandler"/>
+        <result column="media" property="media"
+                typeHandler="com.echofeed.pool.entity.MediaItemListJsonbTypeHandler"/>
+    </resultMap>
+
+    <!-- 显式列清单（按需列明核心业务列，排除大文本正文列 content 以降低网络与反序列化开销） -->
+    <sql id="Post_Forward_Columns">
+        id, post_id, title, cover_type, cover_image_url, cover_thumbnail, cover_ratio,
+        cover_template_id, cover_background_color, cover_text, summary, content_source,
+        source_space_id, source_space, source_author, base_like_count, real_like_count,
+        display_like_count, status, unpublish_reason, is_deleted, is_pinned, pinned_at,
+        pinned_expire_at, is_featured, anonymous_enabled, target_audience, post_type,
+        cover_url, video_url, video_vid, media, weight, created_by, updated_by,
+        created_at, updated_at, published_at
+    </sql>
+
+    <select id="findByIdDirect" resultMap="postEntityResultMap">
+        SELECT
+        <include refid="Post_Forward_Columns"/>
+        FROM posts
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="findByIdsDirect" resultMap="postEntityResultMap">
+        SELECT
+        <include refid="Post_Forward_Columns"/>
+        FROM posts
+        <where>
+            <choose>
+                <when test="ids != null and !ids.isEmpty()">
+                    id IN
+                    <foreach collection="ids" item="id" open="(" separator="," close=")">
+                        #{id}
+                    </foreach>
+                </when>
+                <otherwise>
+                    1 = 0
+                </otherwise>
+            </choose>
+        </where>
+    </select>
+
+    <!-- 按主键 id 升序游标分页扫描在架帖子，彻底消除深分页性能退化 -->
+    <select id="listForRecoveryAfterId" resultMap="postEntityResultMap">
+        SELECT
+        <include refid="Post_Forward_Columns"/>
+        FROM posts
+        WHERE is_deleted = FALSE
+          AND status = 1
+          AND id &gt; #{afterId}
+        <if test="targetAudience == 1">
+            AND (target_audience @&gt; ARRAY[1]::SMALLINT[] OR target_audience @&gt; ARRAY[3]::SMALLINT[])
+        </if>
+        <if test="targetAudience == 2">
+            AND (target_audience @&gt; ARRAY[2]::SMALLINT[] OR target_audience @&gt; ARRAY[3]::SMALLINT[])
+        </if>
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findOnlineByAudience" resultMap="postEntityResultMap">
+        SELECT
+        <include refid="Post_Forward_Columns"/>
+        FROM posts
+        WHERE is_deleted = FALSE
+          AND status = 1
+        <if test="targetAudience == 1">
+            AND (target_audience @&gt; ARRAY[1]::SMALLINT[]
+                 OR target_audience @&gt; ARRAY[3]::SMALLINT[]
+                 OR cardinality(target_audience) = 0)
+        </if>
+        <if test="targetAudience == 2">
+            AND (target_audience @&gt; ARRAY[2]::SMALLINT[]
+                 OR target_audience @&gt; ARRAY[3]::SMALLINT[])
+        </if>
+        ORDER BY COALESCE(published_at, created_at) DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>
