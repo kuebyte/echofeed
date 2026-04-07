@@ -1,0 +1,229 @@
+spring:
+  application:
+    name: community-post
+  config:
+    import:
+      - optional:nacos:common-infra.yaml?group=COMMON_GROUP&refreshEnabled=true
+      - optional:nacos:community-post.yaml?group=SERVICE_GROUP&refreshEnabled=true
+      - optional:nacos:dcc-community-post.yaml?group=DYNAMIC_GROUP&refreshEnabled=true
+  cloud:
+    nacos:
+      server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      config:
+        namespace: ${NACOS_NAMESPACE:local-java}
+        group: SERVICE_GROUP
+        file-extension: yaml
+        import-check:
+          enabled: false
+      discovery:
+        enabled: true
+        namespace: ${NACOS_NAMESPACE:local-java}
+        group: SERVICE_GROUP
+    openfeign:
+      httpclient:
+        max-connections: 200
+        max-connections-per-route: 50
+        hc5:
+          enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 1000
+            read-timeout: 3000
+            follow-redirects: false
+          accountClient:
+            connect-timeout: 1000
+            read-timeout: 5000
+            follow-redirects: false
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd'T'HH:mm:ssXXX
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://127.0.0.1:5432/community?sslmode=disable
+    username: root
+    password: ""
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      database: 0
+      password: ""
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: "1"
+      retries: 3
+
+server:
+  port: 8082
+  shutdown: graceful
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+management:
+  server:
+    port: 9082
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+base:
+  core:
+    global-exception-handler:
+      enabled: true
+  storage:
+    enabled: true
+    provider: noop
+    public-base-url: http://127.0.0.1:9000/community-media
+  # 统一安全与鉴权凭据配置（对齐 COMMON_GROUP/common-infra.yaml）
+  security:
+    jwt:
+      secret: dev-only-change-me-jwt-secret-32chars
+      issuer: echofeed-account
+    internal-token: dev-only-change-me-internal-token
+    service-credentials:
+      community-gateway: dev-only-change-me-internal-token
+    service-aliases:
+      gateway: community-gateway
+  feign:
+    enabled: true
+    internal-token: dev-only-change-me-internal-token
+    disable-redirects: true
+  id:
+    enabled: true
+    table-name: id_segments
+    preload-threshold: 0.2
+    default-step: 1000
+    obfuscation:
+      enabled: true
+      secret: ${ID_OBFUSCATION_SECRET:dev-only-change-me-id-obfuscation-secret-32chars}
+      bits: 60
+    dynamic-step:
+      enabled: true
+    biz-tags:
+      - biz-tag: post_id
+        step: 1000
+        description: 帖子主键 ID
+      - biz-tag: comment_id
+        step: 1000
+        description: 评论主键 ID
+      - biz-tag: clue_id
+        step: 1000
+        description: 投稿线索主键 ID
+      - biz-tag: template_group_id
+        step: 1000
+        description: 模板组主键 ID
+      - biz-tag: template_item_id
+        step: 1000
+        description: 模板项主键 ID
+
+echofeed:
+  post:
+    kafka:
+      post-events-topic: community.post.events
+    outbox:
+      enabled: true
+      scan-interval: 2s
+      batch-size: 100
+      max-retries: 5
+      retry-backoff: 5s
+    metrics-provider:
+      mode: postgres
+      cache-ttl: 30s
+      cache-max-size: 10000
+    notifier:
+      provider: noop
+    feed:
+      enabled: true
+      scheduler-enabled: false
+      consumer-enabled: false
+      default-scene: discover
+      valid-scenes:
+        - discover
+        - featured
+      inverted-key-pattern: "community:feed:inverted:%s"
+      post-hash-key-pattern: "community:post:%d"
+      rebuild-interval: 6h
+      rebuild-lock-ttl: 10m
+      tmp-key-ttl: 15m
+      rebuild-batch-size: 500
+      pipeline-flush-size: 200
+      initial-delay: 30s
+    scheduled-publish:
+      enabled: true
+      scan-interval: 5s
+      batch-size: 50
+      worker-concurrency: 2
+      lease-duration: 30s
+      claim-timeout: 5s
+      task-timeout: 15s
+      max-batches-per-run: 5
+      overdue-window: 24h
+    score:
+      scoring-start-at: "2026-01-01T00:00:00+08:00"
+      batch-enabled: true
+      batch-running-timeout: 30m
+      excluded-space-ids: []
+    dashboard:
+      max-page-size: 100
+    comments:
+      rate-limit:
+        create-per-user-per-minute: 10
+        like-per-user-per-minute: 120
+      root-page-size: 20
+      reply-page-size: 100
+      content-max-codepoints: 1000
+      cursor-ttl-seconds: 900
+      cursor-key-id: v1
+      cursor-keys:
+        v1: dev-only-change-me-cursor-key-32c
+      request-body-max-bytes: 65536
+      request-timeout-ms: 4000
+      finalize-reserve-ms: 500
+      write-lock-timeout-ms: 1000
+      statement-timeout-ms: 1000
+      opportunity-lock-ttl-ms: 5000
+      audit:
+        provider: local
+        policy-version: v1
+        total-timeout-ms: 3000
+        max-inflight-per-instance: 32
+        local:
+          default-allow: true
+          blocked-words: []
+        http:
+          endpoint: ""
+          api-key: ""
+          timeout-ms: 2000
+      auth:
+        timeout-ms: 1000
+        # 过渡期保留兼容配置（优先读取 base.security.service-credentials，待 R6c 收口移除）
+        service-credentials:
+          community-gateway: dev-only-change-me-internal-token
+      admin:
+        max-page: 1000
+        max-page-size: 100
+        max-keyword-graphemes: 100

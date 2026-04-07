@@ -21,5 +21,6 @@
         <module>event-collector</module>
         <module>account-service</module>
         <module>community-pool</module>
+        <module>community-post</module>
     </modules>
 </project>
