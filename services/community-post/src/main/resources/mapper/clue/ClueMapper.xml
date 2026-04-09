@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.ClueMapper">
+
+    <resultMap id="ClueFullResultMap" type="com.echofeed.post.entity.ClueEntity">
+        <id column="id" property="id"/>
+        <result column="intent_tags" property="intentTags"
+                typeHandler="io.github.kuebyte.base.mybatis.typehandler.LongListJsonbTypeHandler"/>
+        <result column="description" property="description"/>
+        <result column="images" property="images"
+                typeHandler="io.github.kuebyte.base.mybatis.typehandler.StringListJsonbTypeHandler"/>
+        <result column="contact_type" property="contactType"/>
+        <result column="contact_value" property="contactValue"/>
+        <result column="status" property="status"/>
+        <result column="operator_id" property="operatorId"/>
+        <result column="operator" property="operator"/>
+        <result column="operator_note" property="operatorNote"/>
+        <result column="content_source" property="contentSource"/>
+        <result column="source_user_id" property="sourceUserId"/>
+        <result column="author_name" property="authorName"/>
+        <result column="space_name" property="spaceName"/>
+        <result column="anonymous_enabled" property="anonymousEnabled"/>
+        <result column="linked_post_id" property="linkedPostId"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="selectAdminPage" resultMap="ClueFullResultMap">
+        SELECT *
+        FROM post_submission_clues
+        WHERE 1 = 1
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        <if test="startTime != null">
+            AND created_at &gt;= #{startTime}
+        </if>
+        <if test="endTime != null">
+            AND created_at &lt;= #{endTime}
+        </if>
+        <if test="authorName != null and authorName != ''">
+            AND author_name ILIKE CONCAT('%', #{authorName}, '%') ESCAPE '\'
+        </if>
+        <if test="spaceName != null and spaceName != ''">
+            AND space_name ILIKE CONCAT('%', #{spaceName}, '%') ESCAPE '\'
+        </if>
+        <if test="description != null and description != ''">
+            AND description ILIKE CONCAT('%', #{description}, '%') ESCAPE '\'
+        </if>
+        <if test="contentDirection != null and !contentDirection.isEmpty()">
+            AND (
+            <foreach collection="contentDirection" item="tagId" separator=" OR ">
+                intent_tags @&gt; CAST(CONCAT('[', #{tagId}, ']') AS jsonb)
+            </foreach>
+            )
+        </if>
+        ORDER BY created_at DESC, id DESC
+    </select>
+
+</mapper>

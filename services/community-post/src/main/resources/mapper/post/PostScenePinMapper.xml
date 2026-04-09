@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.PostScenePinMapper">
+
+    <select id="findActiveByScene" resultType="com.echofeed.post.entity.PostScenePinEntity">
+        SELECT sp.*
+        FROM tbl_post_scene_pins sp
+        INNER JOIN posts p ON p.id = sp.post_record_id
+        WHERE sp.scene = #{scene}
+          AND sp.expire_at &gt; #{nowSec}
+          AND p.is_deleted = FALSE
+          AND p.status = 1
+        ORDER BY sp.pin_type ASC, sp.pinned_at DESC, sp.id DESC
+    </select>
+
+    <select id="findActiveByPost" resultType="com.echofeed.post.entity.PostScenePinEntity">
+        SELECT *
+        FROM tbl_post_scene_pins
+        WHERE post_record_id = #{postRecordId}
+          AND expire_at &gt; #{nowSec}
+        ORDER BY expire_at DESC, id DESC
+    </select>
+
+    <select id="findActiveBySceneAndPost" resultType="com.echofeed.post.entity.PostScenePinEntity">
+        SELECT *
+        FROM tbl_post_scene_pins
+        WHERE scene = #{scene}
+          AND post_record_id = #{postRecordId}
+          AND expire_at &gt; #{nowSec}
+        LIMIT 1
+    </select>
+
+    <select id="findActiveBySceneAndPosts" resultType="com.echofeed.post.entity.PostScenePinEntity">
+        SELECT *
+        FROM tbl_post_scene_pins
+        WHERE scene = #{scene}
+          AND expire_at &gt; #{nowSec}
+        <choose>
+            <when test="postIds != null and !postIds.isEmpty()">
+                AND post_record_id IN
+                <foreach collection="postIds" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+    <insert id="upsertPin">
+        INSERT INTO tbl_post_scene_pins (
+            scene, post_record_id, pin_type, pinned_at, expire_at, operator_id, created_at, updated_at
+        ) VALUES (
+            #{scene}, #{postRecordId}, #{pinType}, #{pinnedAt}, #{expireAt}, #{operatorId}, #{createdAt}, #{updatedAt}
+        )
+        ON CONFLICT (scene, post_record_id)
+        DO UPDATE SET
+            pin_type = EXCLUDED.pin_type,
+            pinned_at = EXCLUDED.pinned_at,
+            expire_at = EXCLUDED.expire_at,
+            operator_id = EXCLUDED.operator_id,
+            updated_at = EXCLUDED.updated_at
+    </insert>
+
+</mapper>

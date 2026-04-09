@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.PostPublishTaskMapper">
+
+    <select id="findLatestByPostIds" resultType="com.echofeed.post.entity.PostPublishTaskEntity">
+        SELECT DISTINCT ON (post_id) *
+        FROM tbl_post_publish_tasks
+        <choose>
+            <when test="postIds != null and !postIds.isEmpty()">
+                WHERE post_id IN
+                <foreach collection="postIds" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+        ORDER BY post_id, generation DESC, id DESC
+    </select>
+
+    <select id="nextGeneration" resultType="int">
+        SELECT COALESCE(MAX(generation), 0) + 1
+        FROM tbl_post_publish_tasks
+        WHERE post_id = #{postId}
+    </select>
+
+    <select id="claimDueTasks" resultType="com.echofeed.post.entity.PostPublishTaskEntity">
+        WITH picked AS (
+            SELECT id
+            FROM tbl_post_publish_tasks
+            WHERE status IN (1, 2)
+              AND next_attempt_at &lt;= #{nowSec}
+              AND (lease_expire_at IS NULL OR lease_expire_at &lt;= #{nowSec})
+            ORDER BY next_attempt_at ASC, id ASC
+            LIMIT #{batchSize}
+            FOR UPDATE SKIP LOCKED
+        )
+        UPDATE tbl_post_publish_tasks t
+        SET lease_owner = #{leaseOwner},
+            lease_expire_at = #{leaseExpireAt},
+            attempt_count = t.attempt_count + 1,
+            updated_at = #{nowSec}
+        FROM picked
+        WHERE t.id = picked.id
+        RETURNING t.*
+    </select>
+
+    <update id="markSucceeded">
+        UPDATE tbl_post_publish_tasks
+        SET status = 3,
+            lease_owner = '',
+            lease_expire_at = NULL,
+            failure_code = '',
+            failure_reason = '',
+            finished_at = #{nowSec},
+            updated_at = #{nowSec}
+        WHERE id = #{taskId}
+          AND status IN (1, 2)
+          AND lease_owner = #{leaseOwner}
+    </update>
+
+    <update id="markRetrying">
+        UPDATE tbl_post_publish_tasks
+        SET status = 2,
+            next_attempt_at = #{nextAttemptAt},
+            lease_owner = '',
+            lease_expire_at = NULL,
+            failure_code = #{failureCode},
+            failure_reason = #{failureReason},
+            updated_at = #{nowSec}
+        WHERE id = #{taskId}
+          AND status IN (1, 2)
+          AND lease_owner = #{leaseOwner}
+    </update>
+
+    <update id="markTerminal">
+        UPDATE tbl_post_publish_tasks
+        SET status = #{terminalStatus},
+            lease_owner = '',
+            lease_expire_at = NULL,
+            failure_code = #{failureCode},
+            failure_reason = #{failureReason},
+            finished_at = #{nowSec},
+            updated_at = #{nowSec}
+        WHERE id = #{taskId}
+          AND status IN (1, 2)
+          AND lease_owner = #{leaseOwner}
+    </update>
+
+    <update id="cancelActiveByPostId">
+        UPDATE tbl_post_publish_tasks
+        SET status = 5,
+            lease_owner = '',
+            lease_expire_at = NULL,
+            finished_at = #{nowSec},
+            updated_at = #{nowSec}
+        WHERE post_id = #{postId}
+          AND status IN (1, 2)
+    </update>
+
+</mapper>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.PostStatisticsMapper">
+
+    <select id="findByPostId" resultType="com.echofeed.post.entity.PostStatisticsEntity">
+        SELECT *
+        FROM post_statistics
+        WHERE post_id = #{postId}
+        LIMIT 1
+    </select>
+
+    <select id="findByPostIds" resultType="com.echofeed.post.entity.PostStatisticsEntity">
+        SELECT *
+        FROM post_statistics
+        <choose>
+            <when test="postIds != null and !postIds.isEmpty()">
+                WHERE post_id IN
+                <foreach collection="postIds" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+    <insert id="initZeroIfMissing">
+        INSERT INTO post_statistics (
+            post_id, valid_view_count, finish_read_count, exposure_count, page_view_count, updated_at
+        ) VALUES (
+            #{postId}, 0, 0, 0, 0, #{nowSec}
+        )
+        ON CONFLICT (post_id) DO NOTHING
+    </insert>
+
+</mapper>

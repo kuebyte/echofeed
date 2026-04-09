@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.TagMapper">
+
+    <select id="listAlive" resultType="com.echofeed.post.entity.TagEntity">
+        SELECT *
+        FROM tags
+        WHERE is_deleted = FALSE
+        <if test="categoryId != null and categoryId &gt; 0">
+            AND category_id = #{categoryId}
+        </if>
+        <if test="name != null and name != ''">
+            AND name ILIKE CONCAT('%', #{name}, '%') ESCAPE '\'
+        </if>
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        <if test="targetAudience != null">
+            AND (target_audience = #{targetAudience} OR target_audience = 3)
+        </if>
+        ORDER BY category_id ASC, id ASC
+    </select>
+
+    <select id="countActiveUsageByTagId" resultType="long">
+        SELECT COUNT(1)
+        FROM post_tag_relations ptr
+        INNER JOIN posts p ON p.id = ptr.post_id
+        WHERE ptr.tag_id = #{tagId}
+          AND p.is_deleted = FALSE
+    </select>
+
+    <select id="batchCountActiveUsage" resultType="com.echofeed.post.entity.TagUseCountRow">
+        SELECT ptr.tag_id AS tagId, COUNT(1) AS useCount
+        FROM post_tag_relations ptr
+        INNER JOIN posts p ON p.id = ptr.post_id
+        WHERE p.is_deleted = FALSE
+        <choose>
+            <when test="tagIds != null and !tagIds.isEmpty()">
+                AND ptr.tag_id IN
+                <foreach collection="tagIds" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+        GROUP BY ptr.tag_id
+    </select>
+
+    <select id="batchFindByPostIds" resultType="com.echofeed.post.entity.PostTagRow">
+        SELECT ptr.post_id AS postId, t.id AS tagId, t.name AS tagName, t.category_id AS categoryId
+        FROM post_tag_relations ptr
+        INNER JOIN tags t ON t.id = ptr.tag_id
+        <choose>
+            <when test="postIds != null and !postIds.isEmpty()">
+                WHERE ptr.post_id IN
+                <foreach collection="postIds" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+        ORDER BY ptr.id ASC
+    </select>
+
+</mapper>

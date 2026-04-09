@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.PostPublishEventOutboxMapper">
+
+    <insert id="insertIgnore">
+        INSERT INTO tbl_post_publish_event_outbox (
+            event_key, post_id, topic, payload, attempt_count, next_attempt_at,
+            lease_owner, last_failure_code, created_at, updated_at
+        ) VALUES (
+            #{eventKey}, #{postId}, #{topic}, CAST(#{payload} AS jsonb), 0, #{nowSec},
+            '', '', #{nowSec}, #{nowSec}
+        )
+        ON CONFLICT (event_key) DO NOTHING
+    </insert>
+
+    <select id="claimDueEvents" resultType="com.echofeed.post.entity.PostPublishEventOutboxEntity">
+        WITH picked AS (
+            SELECT id
+            FROM tbl_post_publish_event_outbox
+            WHERE delivered_at IS NULL
+              AND last_failure_code &lt;&gt; 'DEAD_LETTER'
+              AND attempt_count &lt; #{maxRetries}
+              AND next_attempt_at &lt;= #{nowSec}
+              AND (lease_expire_at IS NULL OR lease_expire_at &lt;= #{nowSec})
+            ORDER BY next_attempt_at ASC, id ASC
+            LIMIT #{batchSize}
+            FOR UPDATE SKIP LOCKED
+        )
+        UPDATE tbl_post_publish_event_outbox o
+        SET lease_owner = #{leaseOwner},
+            lease_expire_at = #{leaseExpireAt},
+            attempt_count = o.attempt_count + 1,
+            updated_at = #{nowSec}
+        FROM picked
+        WHERE o.id = picked.id
+        RETURNING o.id, o.event_key, o.post_id, o.topic, o.payload::text AS payload,
+                  o.attempt_count, o.next_attempt_at, o.lease_owner, o.lease_expire_at,
+                  o.delivered_at, o.last_failure_code, o.created_at, o.updated_at
+    </select>
+
+    <update id="markDelivered">
+        UPDATE tbl_post_publish_event_outbox
+        SET delivered_at = #{nowSec},
+            lease_owner = '',
+            lease_expire_at = NULL,
+            last_failure_code = '',
+            updated_at = #{nowSec}
+        WHERE id = #{id}
+          AND delivered_at IS NULL
+          AND lease_owner = #{leaseOwner}
+    </update>
+
+    <update id="markRetry">
+        UPDATE tbl_post_publish_event_outbox
+        SET next_attempt_at = #{nextAttemptAt},
+            lease_owner = '',
+            lease_expire_at = NULL,
+            last_failure_code = #{failureCode},
+            updated_at = #{nowSec}
+        WHERE id = #{id}
+          AND delivered_at IS NULL
+          AND lease_owner = #{leaseOwner}
+    </update>
+
+    <update id="markDeadLetter">
+        UPDATE tbl_post_publish_event_outbox
+        SET lease_owner = '',
+            lease_expire_at = NULL,
+            last_failure_code = #{deadLetterCode},
+            updated_at = #{nowSec}
+        WHERE id = #{id}
+          AND delivered_at IS NULL
+          AND lease_owner = #{leaseOwner}
+    </update>
+
+</mapper>

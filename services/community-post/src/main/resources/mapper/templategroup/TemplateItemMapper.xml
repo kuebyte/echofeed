@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.TemplateItemMapper">
+
+    <insert id="batchInsert">
+        INSERT INTO template_items (
+            id, template_group_id, image_url, sort_order, created_at, is_deleted
+        ) VALUES
+        <foreach collection="items" item="item" separator=",">
+            (#{item.id}, #{item.templateGroupId}, #{item.imageUrl}, #{item.sortOrder}, #{item.createdAt}, #{item.isDeleted})
+        </foreach>
+    </insert>
+
+    <select id="findMaxSortOrder" resultType="long">
+        SELECT COALESCE(MAX(sort_order), 0)
+        FROM template_items
+        WHERE is_deleted = FALSE
+          AND template_group_id = #{groupId}
+    </select>
+
+</mapper>

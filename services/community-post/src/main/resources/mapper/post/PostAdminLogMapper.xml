@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.PostAdminLogMapper">
+
+    <insert id="insertPostAdminLog">
+        INSERT INTO tbl_community_comment_admin_logs (
+            scene,
+            scope,
+            action,
+            post_id,
+            comment_id,
+            operator_id,
+            operator_name,
+            old_pinned_id,
+            new_pinned_id,
+            client_request_id,
+            before_state,
+            after_state,
+            created_at,
+            updated_at,
+            deleted
+        ) VALUES (
+            #{scene},
+            #{scope},
+            #{action},
+            #{postId},
+            NULL,
+            #{operatorId},
+            #{operatorName},
+            NULL,
+            NULL,
+            CAST(#{clientRequestId} AS uuid),
+            CAST(#{beforeState} AS jsonb),
+            CAST(#{afterState} AS jsonb),
+            #{createdAt},
+            #{updatedAt},
+            0
+        )
+    </insert>
+
+</mapper>

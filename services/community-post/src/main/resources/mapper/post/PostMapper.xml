@@ -1,0 +1,375 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.PostMapper">
+
+    <resultMap id="PostFullResultMap" type="com.echofeed.post.entity.PostEntity">
+        <id column="id" property="id"/>
+        <result column="post_id" property="postId"/>
+        <result column="title" property="title"/>
+        <result column="cover_type" property="coverType"/>
+        <result column="cover_image_url" property="coverImageUrl"/>
+        <result column="cover_thumbnail" property="coverThumbnail"/>
+        <result column="cover_ratio" property="coverRatio"/>
+        <result column="cover_template_id" property="coverTemplateId"/>
+        <result column="cover_background_color" property="coverBackgroundColor"/>
+        <result column="cover_text" property="coverText"/>
+        <result column="summary" property="summary"/>
+        <result column="content" property="content"/>
+        <result column="content_source" property="contentSource"/>
+        <result column="target_audience" property="targetAudience"
+                typeHandler="io.github.kuebyte.base.mybatis.typehandler.SmallIntArrayTypeHandler"/>
+        <result column="source_space_id" property="sourceSpaceId"/>
+        <result column="source_space" property="sourceSpace"/>
+        <result column="source_author" property="sourceAuthor"/>
+        <result column="contributor_user_id" property="contributorUserId"/>
+        <result column="base_like_count" property="baseLikeCount"/>
+        <result column="real_like_count" property="realLikeCount"/>
+        <result column="display_like_count" property="displayLikeCount"/>
+        <result column="status" property="status"/>
+        <result column="unpublish_reason" property="unpublishReason"/>
+        <result column="is_deleted" property="isDeleted"/>
+        <result column="is_pinned" property="isPinned"/>
+        <result column="pinned_at" property="pinnedAt"/>
+        <result column="pinned_expire_at" property="pinnedExpireAt"/>
+        <result column="media" property="media"
+                typeHandler="com.echofeed.post.entity.MediaListJsonbTypeHandler"/>
+        <result column="post_type" property="postType"/>
+        <result column="video_url" property="videoUrl"/>
+        <result column="video_vid" property="videoVid"/>
+        <result column="cover_url" property="coverUrl"/>
+        <result column="template_group_id" property="templateGroupId"/>
+        <result column="template_item_id" property="templateItemId"/>
+        <result column="weight" property="weight"/>
+        <result column="comments_enabled" property="commentsEnabled"/>
+        <result column="anonymous_enabled" property="anonymousEnabled"/>
+        <result column="anonymous_eligible" property="anonymousEligible"/>
+        <result column="is_featured" property="isFeatured"/>
+        <result column="first_featured_at" property="firstFeaturedAt"/>
+        <result column="first_featured_month" property="firstFeaturedMonth"/>
+        <result column="current_publish_task_id" property="currentPublishTaskId"/>
+        <result column="created_by" property="createdBy"/>
+        <result column="updated_by" property="updatedBy"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="published_at" property="publishedAt"/>
+    </resultMap>
+
+    <resultMap id="PostDashboardResultMap" type="com.echofeed.post.entity.PostDashboardRow">
+        <id column="id" property="id"/>
+        <result column="title" property="title"/>
+        <result column="target_audience" property="targetAudience"
+                typeHandler="io.github.kuebyte.base.mybatis.typehandler.SmallIntArrayTypeHandler"/>
+        <result column="content_source" property="contentSource"/>
+        <result column="source_space" property="sourceSpace"/>
+        <result column="source_author" property="sourceAuthor"/>
+        <result column="real_like_count" property="realLikeCount"/>
+        <result column="published_at" property="publishedAt"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="exposure_count" property="exposureCount"/>
+        <result column="valid_view_count" property="validViewCount"/>
+        <result column="finish_read_count" property="finishReadCount"/>
+        <result column="page_view_count" property="pageViewCount"/>
+    </resultMap>
+
+    <select id="findByIdOrPostId" resultMap="PostFullResultMap">
+        SELECT *
+        FROM posts
+        WHERE id = #{idOrPostId} OR post_id = #{idOrPostId}
+        LIMIT 1
+    </select>
+
+    <select id="lockById" resultMap="PostFullResultMap">
+        SELECT *
+        FROM posts
+        WHERE id = #{id}
+        FOR UPDATE
+    </select>
+
+    <select id="findByIds" resultMap="PostFullResultMap">
+        SELECT *
+        FROM posts
+        <choose>
+            <when test="ids != null and !ids.isEmpty()">
+                WHERE id IN
+                <foreach collection="ids" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="lockActivePinnedPosts" resultMap="PostFullResultMap">
+        SELECT *
+        FROM posts
+        WHERE is_deleted = FALSE
+          AND status = 1
+          AND is_pinned = TRUE
+          AND (pinned_expire_at IS NULL OR pinned_expire_at &gt; #{nowSec})
+        ORDER BY pinned_at ASC, id ASC
+        FOR UPDATE
+    </select>
+
+    <select id="selectAdminPage" resultMap="PostFullResultMap">
+        SELECT p.*
+        FROM posts p
+        WHERE p.is_deleted = FALSE
+        <if test="keyword != null and keyword != ''">
+            AND (p.title ILIKE CONCAT('%', #{keyword}, '%') ESCAPE '\'
+                 OR p.content ILIKE CONCAT('%', #{keyword}, '%') ESCAPE '\')
+        </if>
+        <if test="status != null">
+            AND p.status = #{status}
+        </if>
+        <if test="contentSource != null">
+            AND p.content_source = #{contentSource}
+        </if>
+        <if test="postType != null">
+            AND p.post_type = #{postType}
+        </if>
+        <if test="targetAudience != null and !targetAudience.isEmpty()">
+            AND p.target_audience &amp;&amp; ARRAY[
+            <foreach collection="targetAudience" item="ta" separator=",">
+                #{ta}
+            </foreach>
+            ]::smallint[]
+        </if>
+        <if test="commentsEnabled != null">
+            AND p.comments_enabled = #{commentsEnabled}
+        </if>
+        <if test="tagId != null and tagId &gt; 0">
+            AND EXISTS (
+                SELECT 1
+                FROM post_tag_relations ptr
+                WHERE ptr.post_id = p.id AND ptr.tag_id = #{tagId}
+            )
+        </if>
+        <if test="isFeatured != null">
+            AND p.is_featured = #{isFeatured}
+        </if>
+        <if test="isPinned != null">
+            <choose>
+                <when test="scene != null and scene != ''">
+                    <if test="isPinned == true">
+                        AND EXISTS (
+                            SELECT 1
+                            FROM tbl_post_scene_pins sp
+                            WHERE sp.post_record_id = p.id
+                              AND sp.scene = #{scene}
+                              AND sp.expire_at &gt; #{nowSec}
+                        )
+                    </if>
+                    <if test="isPinned == false">
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM tbl_post_scene_pins sp
+                            WHERE sp.post_record_id = p.id
+                              AND sp.scene = #{scene}
+                              AND sp.expire_at &gt; #{nowSec}
+                        )
+                    </if>
+                </when>
+                <otherwise>
+                    <if test="isPinned == true">
+                        AND p.is_pinned = TRUE
+                        AND (p.pinned_expire_at IS NULL OR p.pinned_expire_at &gt; #{nowSec})
+                    </if>
+                    <if test="isPinned == false">
+                        AND (p.is_pinned = FALSE
+                             OR (p.pinned_expire_at IS NOT NULL AND p.pinned_expire_at &lt;= #{nowSec}))
+                    </if>
+                </otherwise>
+            </choose>
+        </if>
+        <if test="startTime != null">
+            AND p.created_at &gt;= #{startTime}
+        </if>
+        <if test="endTime != null">
+            AND p.created_at &lt;= #{endTime}
+        </if>
+        ORDER BY p.created_at DESC, p.id DESC
+    </select>
+
+    <select id="selectDashboardPage" resultMap="PostDashboardResultMap">
+        SELECT
+            p.id,
+            p.title,
+            p.target_audience,
+            p.content_source,
+            p.source_space,
+            p.source_author,
+            p.real_like_count,
+            p.published_at,
+            p.created_at,
+            COALESCE(ps.exposure_count, 0) AS exposure_count,
+            COALESCE(ps.valid_view_count, 0) AS valid_view_count,
+            COALESCE(ps.finish_read_count, 0) AS finish_read_count,
+            COALESCE(ps.page_view_count, 0) AS page_view_count
+        FROM posts p
+        LEFT JOIN post_statistics ps ON ps.post_id = p.id
+        WHERE p.is_deleted = FALSE
+          AND p.status = 1
+        <if test="keyword != null and keyword != ''">
+            AND p.title ILIKE CONCAT('%', #{keyword}, '%') ESCAPE '\'
+        </if>
+        <if test="tagId != null and tagId &gt; 0">
+            AND EXISTS (
+                SELECT 1
+                FROM post_tag_relations ptr
+                WHERE ptr.post_id = p.id AND ptr.tag_id = #{tagId}
+            )
+        </if>
+        <if test="tagCategoryId != null and tagCategoryId &gt; 0">
+            AND EXISTS (
+                SELECT 1
+                FROM post_tag_relations ptr
+                INNER JOIN tags t ON t.id = ptr.tag_id
+                WHERE ptr.post_id = p.id AND t.category_id = #{tagCategoryId}
+            )
+        </if>
+        <if test="targetAudience != null and targetAudience &gt; 0">
+            AND #{targetAudience}::smallint = ANY(p.target_audience)
+        </if>
+        <if test="contentSource != null and contentSource &gt; 0">
+            AND p.content_source = #{contentSource}
+        </if>
+        ORDER BY
+        <choose>
+            <when test="sortBy == 'ctr' or sortBy == 'clickRate'">
+                CASE WHEN COALESCE(ps.exposure_count, 0) &gt; 0
+                     THEN COALESCE(ps.valid_view_count, 0)::double precision / ps.exposure_count
+                     ELSE 0.0 END
+            </when>
+            <when test="sortBy == 'exposureCount' or sortBy == 'exposure_count'">
+                COALESCE(ps.exposure_count, 0)
+            </when>
+            <when test="sortBy == 'viewCount' or sortBy == 'clickCount' or sortBy == 'valid_view_count'">
+                COALESCE(ps.valid_view_count, 0)
+            </when>
+            <when test="sortBy == 'likeCount' or sortBy == 'real_like_count'">
+                COALESCE(p.real_like_count, 0)
+            </when>
+            <when test="sortBy == 'completeCount' or sortBy == 'finish_read_count'">
+                COALESCE(ps.finish_read_count, 0)
+            </when>
+            <when test="sortBy == 'likeRate' or sortBy == 'like_rate'">
+                CASE WHEN COALESCE(ps.valid_view_count, 0) &gt; 0
+                     THEN COALESCE(p.real_like_count, 0)::double precision / ps.valid_view_count
+                     ELSE 0.0 END
+            </when>
+            <when test="sortBy == 'completeRate' or sortBy == 'finish_read_rate'">
+                CASE WHEN COALESCE(ps.valid_view_count, 0) &gt; 0
+                     THEN COALESCE(ps.finish_read_count, 0)::double precision / ps.valid_view_count
+                     ELSE 0.0 END
+            </when>
+            <when test="sortBy == 'stayDuration'">
+                0
+            </when>
+            <otherwise>
+                COALESCE(p.published_at, p.created_at)
+            </otherwise>
+        </choose>
+        <choose>
+            <when test="sortAsc">
+                ASC, p.id ASC
+            </when>
+            <otherwise>
+                DESC, p.id DESC
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="listAllPublishedIds" resultType="com.echofeed.post.entity.PostIdRow">
+        SELECT id AS id, created_at AS createdAt
+        FROM posts
+        WHERE is_deleted = FALSE AND status = 1
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listPublishedBatchByAudience" resultMap="PostFullResultMap">
+        SELECT *
+        FROM posts
+        WHERE is_deleted = FALSE
+          AND status = 1
+          AND #{audienceValue}::smallint = ANY(target_audience)
+          AND id &gt; #{lastId}
+        ORDER BY id ASC
+        LIMIT #{batchSize}
+    </select>
+
+    <select id="incLikeCountReturning" resultType="com.echofeed.post.entity.PostLikeCountsRow">
+        UPDATE posts
+        SET real_like_count = real_like_count + 1,
+            display_like_count = base_like_count + real_like_count + 1,
+            updated_at = #{nowSec}
+        WHERE id = #{id} AND is_deleted = FALSE
+        RETURNING real_like_count AS realLikeCount, display_like_count AS displayLikeCount
+    </select>
+
+    <select id="decLikeCountReturning" resultType="com.echofeed.post.entity.PostLikeCountsRow">
+        UPDATE posts
+        SET real_like_count = GREATEST(real_like_count - 1, 0),
+            display_like_count = base_like_count + GREATEST(real_like_count - 1, 0),
+            updated_at = #{nowSec}
+        WHERE id = #{id} AND is_deleted = FALSE
+        RETURNING real_like_count AS realLikeCount, display_like_count AS displayLikeCount
+    </select>
+
+    <update id="softDelete">
+        UPDATE posts
+        SET is_deleted = TRUE,
+            is_pinned = FALSE,
+            pinned_at = NULL,
+            pinned_expire_at = NULL,
+            updated_by = #{operatorId},
+            updated_at = #{nowSec}
+        WHERE id = #{id} AND is_deleted = FALSE
+    </update>
+
+    <update id="updateFeaturedStatus">
+        UPDATE posts
+        SET is_featured = #{featured},
+            first_featured_at = COALESCE(first_featured_at, #{firstFeaturedAt}),
+            first_featured_month = COALESCE(first_featured_month, #{firstFeaturedMonth}),
+            updated_at = #{nowSec}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateCurrentPublishTaskId">
+        UPDATE posts
+        SET current_publish_task_id = #{taskId},
+            updated_at = #{nowSec}
+        WHERE id = #{postId}
+    </update>
+
+    <update id="markScheduledPostPublished">
+        UPDATE posts
+        SET status = 1,
+            published_at = COALESCE(published_at, #{publishedAt}),
+            current_publish_task_id = NULL,
+            updated_at = #{nowSec}
+        WHERE id = #{postId}
+          AND status = 3
+          AND is_deleted = FALSE
+          AND current_publish_task_id = #{expectedTaskId}
+    </update>
+
+    <update id="markScheduledPostFailed">
+        UPDATE posts
+        SET status = 4,
+            updated_at = #{nowSec}
+        WHERE id = #{postId}
+          AND status = 3
+          AND is_deleted = FALSE
+          AND current_publish_task_id = #{expectedTaskId}
+    </update>
+
+    <select id="selectDbUnixNow" resultType="long">
+        SELECT FLOOR(EXTRACT(EPOCH FROM NOW()))::BIGINT
+    </select>
+
+</mapper>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.mapper.TemplateGroupMapper">
+
+    <select id="countAliveByNameIgnoreCase" resultType="long">
+        SELECT COUNT(1)
+        FROM template_groups
+        WHERE is_deleted = FALSE
+          AND LOWER(name) = LOWER(#{name})
+        <if test="excludeId != null and excludeId &gt; 0">
+            AND id &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <select id="selectAdminPage" resultType="com.echofeed.post.entity.TemplateGroupEntity">
+        SELECT *
+        FROM template_groups
+        WHERE is_deleted = FALSE
+        <if test="name != null and name != ''">
+            AND name ILIKE CONCAT('%', #{name}, '%') ESCAPE '\'
+        </if>
+        <if test="targetAudience != null and targetAudience &gt; 0">
+            AND target_audience = #{targetAudience}
+        </if>
+        <if test="status != null and status &gt; 0">
+            AND status = #{status}
+        </if>
+        <if test="createdAtStart != null and createdAtStart &gt; 0">
+            AND created_at &gt;= #{createdAtStart}
+        </if>
+        <if test="createdAtEnd != null and createdAtEnd &gt; 0">
+            AND created_at &lt;= #{createdAtEnd}
+        </if>
+        ORDER BY created_at DESC, id DESC
+    </select>
+
+    <select id="batchCountUsage" resultType="com.echofeed.post.entity.TemplateGroupUsageRow">
+        SELECT template_group_id AS groupId, COUNT(1) AS usageCount
+        FROM posts
+        WHERE is_deleted = FALSE
+        <choose>
+            <when test="groupIds != null and !groupIds.isEmpty()">
+                AND template_group_id IN
+                <foreach collection="groupIds" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+        GROUP BY template_group_id
+    </select>
+
+</mapper>
