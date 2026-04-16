@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.score.mapper.ScoreSnapshotBatchMapper">
+
+    <!-- 抢占同一 cutoff_at 的快照生成批次：支持新建、覆盖失败批次及超时回收僵死 RUNNING 批次 -->
+    <select id="startBatch" resultType="java.lang.Long">
+        INSERT INTO tbl_score_snapshot_batch (cutoff_at, status, months, started_at)
+        VALUES (#{cutoffAt}, #{runningStatus}, CAST(#{monthsLiteral} AS date[]), #{startedAt})
+        ON CONFLICT (cutoff_at) DO UPDATE
+        SET status = EXCLUDED.status,
+            months = EXCLUDED.months,
+            started_at = EXCLUDED.started_at,
+            finished_at = NULL,
+            error = NULL
+        WHERE tbl_score_snapshot_batch.status = #{failedStatus}
+           OR (tbl_score_snapshot_batch.status = #{runningStatus}
+               AND tbl_score_snapshot_batch.started_at &lt;= #{staleBefore})
+        RETURNING id
+    </select>
+
+</mapper>

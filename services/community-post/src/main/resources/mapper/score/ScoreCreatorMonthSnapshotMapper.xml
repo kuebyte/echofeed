@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.score.mapper.ScoreCreatorMonthSnapshotMapper">
+
+    <!-- 批量插入创作者月度贡献快照 -->
+    <insert id="insertBatch">
+        INSERT INTO tbl_score_creator_month_snapshot (
+            batch_id, month, space_id, user_id, user_name, points
+        ) VALUES
+        <foreach collection="items" item="it" separator=",">
+            (
+                #{it.batchId}, #{it.month}, #{it.spaceId},
+                #{it.userId}, #{it.userName}, #{it.points}
+            )
+        </foreach>
+    </insert>
+
+    <!-- 分页查询某批某月指定空间下净积分 > 0 的有效贡献创作者 -->
+    <select id="selectPositiveCreators" resultType="com.echofeed.post.score.entity.ScoreCreatorMonthSnapshotEntity">
+        SELECT id, batch_id, month, space_id, user_id, user_name, points
+        FROM tbl_score_creator_month_snapshot
+        WHERE batch_id = #{batchId}
+          AND month = #{month}
+          AND space_id = #{spaceId}
+          AND points &gt; 0
+        ORDER BY points DESC, user_id ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+</mapper>

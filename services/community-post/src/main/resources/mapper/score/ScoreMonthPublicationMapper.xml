@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.score.mapper.ScoreMonthPublicationMapper">
+
+    <!-- 单调推进月度发布指针：仅当目标月份尚未发布或新批次 cutoff_at 不早于当前生效 cutoff_at 时覆盖 -->
+    <insert id="upsertMonotonic">
+        INSERT INTO tbl_score_month_publication (
+            month, batch_id, cutoff_at, published_at, revised, delayed
+        ) VALUES (
+            #{entity.month}, #{entity.batchId}, #{entity.cutoffAt},
+            #{entity.publishedAt}, #{entity.revised}, #{entity.delayed}
+        )
+        ON CONFLICT (month) DO UPDATE
+        SET batch_id = EXCLUDED.batch_id,
+            cutoff_at = EXCLUDED.cutoff_at,
+            published_at = EXCLUDED.published_at,
+            revised = EXCLUDED.revised,
+            delayed = EXCLUDED.delayed
+        WHERE tbl_score_month_publication.cutoff_at &lt;= EXCLUDED.cutoff_at
+    </insert>
+
+    <!-- 批次失败时仅将早于失败批次 cutoff_at 的月份指针标记为延迟（带空集合保护） -->
+    <update id="markDelayedIfOlderThanBatch">
+        UPDATE tbl_score_month_publication
+        SET delayed = TRUE
+        <choose>
+            <when test="months != null and !months.isEmpty()">
+                WHERE month IN
+                <foreach collection="months" item="m" open="(" separator="," close=")">
+                    #{m}
+                </foreach>
+                  AND cutoff_at &lt; (SELECT cutoff_at FROM tbl_score_snapshot_batch WHERE id = #{batchId})
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </update>
+
+</mapper>

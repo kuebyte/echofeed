@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.score.mapper.ScoreContentMapper">
+
+    <resultMap id="ScorePostRowMap" type="com.echofeed.post.score.entity.ScorePostRow">
+        <id column="id" property="id"/>
+        <result column="content_source" property="contentSource"/>
+        <result column="target_audience" property="targetAudience"
+                typeHandler="io.github.kuebyte.base.mybatis.typehandler.SmallIntArrayTypeHandler"/>
+        <result column="contributor_user_id" property="contributorUserId"/>
+        <result column="source_author" property="sourceAuthor"/>
+        <result column="source_space_id" property="sourceSpaceId"/>
+        <result column="source_space" property="sourceSpace"/>
+        <result column="anonymous_enabled" property="anonymousEnabled"/>
+        <result column="is_deleted" property="isDeleted"/>
+        <result column="status" property="status"/>
+        <result column="published_at" property="publishedAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_featured" property="isFeatured"/>
+        <result column="first_featured_at" property="firstFeaturedAt"/>
+    </resultMap>
+
+    <sql id="scorePostColumns">
+        id, content_source, target_audience, contributor_user_id, source_author,
+        source_space_id, source_space, anonymous_enabled, is_deleted, status,
+        published_at, updated_at, is_featured, first_featured_at
+    </sql>
+
+    <sql id="scoreCommentColumns">
+        id, scene, post_id, author_id, author_name, author_space_id, author_space_name,
+        is_anonymous, status, deleted, published_at, deleted_at, updated_at,
+        is_featured, first_featured_at
+    </sql>
+
+    <sql id="featuredPostWhere">
+        WHERE first_featured_month = #{month}
+          AND source_space_id = #{spaceId}
+          AND status = 1
+          AND is_deleted = FALSE
+          AND anonymous_enabled = FALSE
+          AND target_audience @&gt; ARRAY[1]::smallint[]
+    </sql>
+
+    <!-- 读取单篇帖子计分事实行 -->
+    <select id="selectPostRow" resultMap="ScorePostRowMap">
+        SELECT <include refid="scorePostColumns"/>
+        FROM posts
+        WHERE id = #{id}
+    </select>
+
+    <!-- 游标分页批量扫描创作者来源帖子，用于全量对账消除 3N 串行 SQL -->
+    <select id="selectCreatorPostBatch" resultMap="ScorePostRowMap">
+        SELECT <include refid="scorePostColumns"/>
+        FROM posts
+        WHERE content_source = 1
+          AND id &gt; #{afterId}
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 读取单条评论计分事实行 -->
+    <select id="selectCommentRow" resultType="com.echofeed.post.score.entity.ScoreCommentRow">
+        SELECT <include refid="scoreCommentColumns"/>
+        FROM tbl_community_comments
+        WHERE id = #{id}
+    </select>
+
+    <!-- 游标分页批量扫描主发现流评论，用于全量对账消除 3N 串行 SQL -->
+    <select id="selectDiscoverCommentBatch" resultType="com.echofeed.post.score.entity.ScoreCommentRow">
+        SELECT <include refid="scoreCommentColumns"/>
+        FROM tbl_community_comments
+        WHERE scene = 'discover'
+          AND id &gt; #{afterId}
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 按 ID 集合批量读取评论计分事实行（带空集合防 IN () 保护） -->
+    <select id="selectCommentRowsByIds" resultType="com.echofeed.post.score.entity.ScoreCommentRow">
+        SELECT <include refid="scoreCommentColumns"/>
+        FROM tbl_community_comments
+        <choose>
+            <when test="ids != null and !ids.isEmpty()">
+                WHERE id IN
+                <foreach collection="ids" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+                ORDER BY id ASC
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 设置/取消帖子精选（首次精选时间与月份仅写入一次） -->
+    <update id="updatePostFeatured">
+        UPDATE posts
+        SET is_featured = #{featured},
+            first_featured_at = COALESCE(first_featured_at, CASE WHEN #{featured} THEN CAST(#{now} AS timestamptz) END),
+            first_featured_month = COALESCE(first_featured_month, CASE WHEN #{featured} THEN CAST(#{month} AS date) END)
+        WHERE id = #{id}
+          AND is_deleted = FALSE
+          AND content_source IN (1, 3)
+          AND (status = 1 OR NOT #{featured})
+    </update>
+
+    <!-- 设置/取消主发现流评论精选（首次精选时间与月份仅写入一次） -->
+    <update id="updateCommentFeatured">
+        UPDATE tbl_community_comments
+        SET is_featured = #{featured},
+            first_featured_at = COALESCE(first_featured_at, CASE WHEN #{featured} THEN CAST(#{now} AS timestamptz) END),
+            first_featured_month = COALESCE(first_featured_month, CASE WHEN #{featured} THEN CAST(#{month} AS date) END)
+        WHERE id = #{id}
+          AND scene = 'discover'
+          AND deleted = 0
+          AND (status = 1 OR NOT #{featured})
+    </update>
+
+    <!-- 批量查询帖子精选元数据与当前实时有效累计积分 -->
+    <select id="selectPostContentFeatures" resultType="com.echofeed.post.score.entity.ScoreContentFeatureRow">
+        SELECT c.id, c.is_featured, c.first_featured_at,
+               COALESCE((SELECT SUM(s.points)
+                         FROM tbl_score_content_state s
+                         WHERE s.content_type = 1 AND s.content_id = c.id AND s.status = 1), 0) AS total_points
+        FROM posts c
+        <choose>
+            <when test="ids != null and !ids.isEmpty()">
+                WHERE c.id IN
+                <foreach collection="ids" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 批量查询评论精选元数据与当前实时有效累计积分 -->
+    <select id="selectCommentContentFeatures" resultType="com.echofeed.post.score.entity.ScoreContentFeatureRow">
+        SELECT c.id, c.is_featured, c.first_featured_at,
+               COALESCE((SELECT SUM(s.points)
+                         FROM tbl_score_content_state s
+                         WHERE s.content_type = 2 AND s.content_id = c.id AND s.status = 1), 0) AS total_points
+        FROM tbl_community_comments c
+        <choose>
+            <when test="ids != null and !ids.isEmpty()">
+                WHERE c.id IN
+                <foreach collection="ids" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 分页查询空间某月实时可见的精选帖子主键 ID（仅返回 id 列） -->
+    <select id="selectFeaturedPostIds" resultType="java.lang.Long">
+        SELECT id
+        FROM posts
+        <include refid="featuredPostWhere"/>
+        ORDER BY first_featured_at DESC, id DESC
+        OFFSET #{offset} LIMIT #{limit}
+    </select>
+
+    <!-- 统计空间某月实时可见的精选帖子总数 -->
+    <select id="countFeaturedPosts" resultType="long">
+        SELECT COUNT(1)
+        FROM posts
+        <include refid="featuredPostWhere"/>
+    </select>
+
+</mapper>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.score.mapper.ScoreSpaceMonthSnapshotMapper">
+
+    <!-- 批量插入空间月度贡献快照 -->
+    <insert id="insertBatch">
+        INSERT INTO tbl_score_space_month_snapshot (
+            batch_id, month, space_id, space_name, total_points,
+            post_base, post_featured, comment_base, comment_featured,
+            contributor_count, featured_post_count, rank
+        ) VALUES
+        <foreach collection="items" item="it" separator=",">
+            (
+                #{it.batchId}, #{it.month}, #{it.spaceId}, #{it.spaceName}, #{it.totalPoints},
+                #{it.postBase}, #{it.postFeatured}, #{it.commentBase}, #{it.commentFeatured},
+                #{it.contributorCount}, #{it.featuredPostCount}, #{it.rank}
+            )
+        </foreach>
+    </insert>
+
+    <!-- 查询某批某月空间快照列表（保留 PG NULLS LAST 排序语义，limit <= 0 时返回全部） -->
+    <select id="selectSnapshots" resultType="com.echofeed.post.score.entity.ScoreSpaceMonthSnapshotEntity">
+        SELECT id, batch_id, month, space_id, space_name, total_points,
+               post_base, post_featured, comment_base, comment_featured,
+               contributor_count, featured_post_count, rank
+        FROM tbl_score_space_month_snapshot
+        WHERE batch_id = #{batchId}
+          AND month = #{month}
+        <if test="keywordPattern != null and keywordPattern != ''">
+          AND space_name ILIKE #{keywordPattern} ESCAPE '\'
+        </if>
+        ORDER BY rank ASC NULLS LAST, total_points DESC, space_id ASC
+        <if test="limit &gt; 0">
+          LIMIT #{limit}
+        </if>
+        <if test="offset &gt; 0">
+          OFFSET #{offset}
+        </if>
+    </select>
+
+</mapper>

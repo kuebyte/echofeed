@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.score.mapper.ScoreContentStateMapper">
+
+    <!-- 幂等插入首次计分状态行（唯一键冲突时返回 0 供上层判并发冲突） -->
+    <insert id="insertIdempotent">
+        INSERT INTO tbl_score_content_state (
+            content_type, content_id, source, user_id, space_id,
+            attributed_month, points, status, first_occurred_at, updated_at, version
+        ) VALUES (
+            #{entity.contentType}, #{entity.contentId}, #{entity.source},
+            #{entity.userId}, #{entity.spaceId}, #{entity.attributedMonth},
+            #{entity.points}, #{entity.status}, #{entity.firstOccurredAt},
+            COALESCE(#{entity.updatedAt}, NOW()), #{entity.version}
+        )
+        ON CONFLICT (content_type, content_id, source) DO NOTHING
+    </insert>
+
+    <!-- 基于乐观锁版本号原子推进内容计分状态 -->
+    <update id="updateStatusWithVersion">
+        UPDATE tbl_score_content_state
+        SET status = #{newStatus},
+            version = version + 1,
+            updated_at = COALESCE(#{updatedAt}, NOW())
+        WHERE content_type = #{contentType}
+          AND content_id = #{contentId}
+          AND source = #{source}
+          AND version = #{prevVersion}
+    </update>
+
+    <!-- 查询已软删除但积分状态尚未终结的评论 ID（级联删除回复兜底对账） -->
+    <select id="selectDeletedCommentsStillScored" resultType="java.lang.Long">
+        SELECT DISTINCT s.content_id
+        FROM tbl_score_content_state s
+        JOIN tbl_community_comments c ON c.id = s.content_id
+        WHERE s.content_type = 2
+          AND s.status &lt;&gt; 3
+          AND c.deleted = 1
+        ORDER BY s.content_id ASC
+    </select>
+
+</mapper>
