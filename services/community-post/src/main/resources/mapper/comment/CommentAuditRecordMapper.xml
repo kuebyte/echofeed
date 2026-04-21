@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.comment.mapper.CommentAuditRecordMapper">
+
+    <resultMap id="CommentAuditRecordMap" type="com.echofeed.post.comment.entity.CommentAuditRecordEntity">
+        <id column="id" property="id"/>
+        <result column="scene" property="scene"/>
+        <result column="execution_id" property="executionId"/>
+        <result column="actor_id" property="actorId"/>
+        <result column="client_request_id" property="clientRequestId"/>
+        <result column="comment_id" property="commentId"/>
+        <result column="provider" property="provider"/>
+        <result column="result" property="result"/>
+        <result column="reason_code" property="reasonCode"/>
+        <result column="provider_request_id" property="providerRequestId"/>
+        <result column="policy_version" property="policyVersion"/>
+        <result column="model_version" property="modelVersion"/>
+        <result column="latency_ms" property="latencyMs"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <insert id="insertBatch">
+        <if test="records != null and !records.isEmpty()">
+            INSERT INTO tbl_community_comment_audit_records (
+                scene, execution_id, actor_id, client_request_id, comment_id, provider, result,
+                reason_code, provider_request_id, policy_version, model_version, latency_ms,
+                created_at, updated_at, deleted
+            ) VALUES
+            <foreach collection="records" item="item" separator=",">
+                (
+                    #{item.scene},
+                    CAST(#{item.executionId} AS uuid),
+                    #{item.actorId},
+                    CAST(#{item.clientRequestId} AS uuid),
+                    #{item.commentId},
+                    #{item.provider},
+                    #{item.result},
+                    #{item.reasonCode},
+                    #{item.providerRequestId},
+                    #{item.policyVersion},
+                    #{item.modelVersion},
+                    #{item.latencyMs},
+                    #{item.createdAt},
+                    #{item.updatedAt},
+                    0
+                )
+            </foreach>
+        </if>
+    </insert>
+
+    <select id="selectRecentByCommentId" resultMap="CommentAuditRecordMap">
+        SELECT id, scene, execution_id::text AS execution_id, actor_id,
+               client_request_id::text AS client_request_id, comment_id, provider, result,
+               reason_code, provider_request_id, policy_version, model_version, latency_ms,
+               created_at, updated_at, deleted
+        FROM tbl_community_comment_audit_records
+        WHERE scene = #{scene}
+          AND comment_id = #{commentId}
+          AND deleted = 0
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

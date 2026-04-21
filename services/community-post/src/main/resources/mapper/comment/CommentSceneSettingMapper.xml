@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.comment.mapper.CommentSceneSettingMapper">
+
+    <resultMap id="CommentSceneSettingMap" type="com.echofeed.post.comment.entity.CommentSceneSettingEntity">
+        <id column="id" property="id"/>
+        <result column="scene" property="scene"/>
+        <result column="enabled" property="enabled"/>
+        <result column="new_anonymous_enabled" property="newAnonymousEnabled"/>
+        <result column="anonymous_first_enabled_at" property="anonymousFirstEnabledAt"/>
+        <result column="version" property="version"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <sql id="sceneSettingColumns">
+        id, scene, enabled, new_anonymous_enabled, anonymous_first_enabled_at,
+        version, created_at, updated_at, deleted
+    </sql>
+
+    <select id="selectActiveByScene" resultMap="CommentSceneSettingMap">
+        SELECT <include refid="sceneSettingColumns"/>
+        FROM tbl_community_comment_scene_settings
+        WHERE scene = #{scene}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="lockBySceneForShare" resultMap="CommentSceneSettingMap" flushCache="true">
+        SELECT <include refid="sceneSettingColumns"/>
+        FROM tbl_community_comment_scene_settings
+        WHERE scene = #{scene}
+          AND deleted = 0
+        FOR SHARE
+    </select>
+
+    <select id="lockBySceneForUpdate" resultMap="CommentSceneSettingMap" flushCache="true">
+        SELECT <include refid="sceneSettingColumns"/>
+        FROM tbl_community_comment_scene_settings
+        WHERE scene = #{scene}
+          AND deleted = 0
+        FOR UPDATE
+    </select>
+
+    <update id="updateWithVersionCas">
+        UPDATE tbl_community_comment_scene_settings
+        SET enabled = #{enabled},
+            version = #{nextVersion},
+            updated_at = #{updatedAt}
+            <if test="updateAnonymous">
+                , new_anonymous_enabled = #{newAnonymousEnabled}
+                , anonymous_first_enabled_at = #{anonymousFirstEnabledAt}
+            </if>
+        WHERE id = #{id}
+          AND version = #{expectedVersion}
+    </update>
+
+</mapper>

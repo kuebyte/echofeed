@@ -1,0 +1,826 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.comment.mapper.CommentMapper">
+
+    <resultMap id="CommentEntityMap" type="com.echofeed.post.comment.entity.CommentEntity">
+        <id column="id" property="id"/>
+        <result column="scene" property="scene"/>
+        <result column="post_id" property="postId"/>
+        <result column="parent_id" property="parentId"/>
+        <result column="root_id" property="rootId"/>
+        <result column="level" property="level"/>
+        <result column="author_id" property="authorId"/>
+        <result column="author_space_id" property="authorSpaceId"/>
+        <result column="author_name" property="authorName"/>
+        <result column="author_space_name" property="authorSpaceName"/>
+        <result column="author_avatar_url" property="authorAvatarUrl"/>
+        <result column="is_anonymous" property="anonymous"/>
+        <result column="anonymous_no" property="anonymousNo"/>
+        <result column="anonymous_nickname" property="anonymousNickname"/>
+        <result column="anonymous_avatar_key" property="anonymousAvatarKey"/>
+        <result column="content" property="content"/>
+        <result column="client_request_id" property="clientRequestId"/>
+        <result column="request_hash" property="requestHash"/>
+        <result column="status" property="status"/>
+        <result column="manage_version" property="manageVersion"/>
+        <result column="published_at" property="publishedAt"/>
+        <result column="selected_at" property="selectedAt"/>
+        <result column="deleted_at" property="deletedAt"/>
+        <result column="deleted_by" property="deletedBy"/>
+        <result column="is_featured" property="featured"/>
+        <result column="first_featured_at" property="firstFeaturedAt"/>
+        <result column="first_featured_month" property="firstFeaturedMonth"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <resultMap id="CommentRecordProjectionMap" type="com.echofeed.post.comment.entity.projection.CommentRecordProjection">
+        <result column="tier" property="tier"/>
+        <result column="ext_id" property="extId"/>
+        <result column="like_count" property="likeCount"/>
+        <result column="direct_reply_count" property="directReplyCount"/>
+        <result column="reply_count" property="replyCount"/>
+        <result column="liked_by_me" property="likedByMe"/>
+        <result column="parent_author_id" property="parentAuthorId"/>
+        <result column="parent_author_name" property="parentAuthorName"/>
+        <result column="parent_is_anonymous" property="parentAnonymous"/>
+        <result column="parent_anonymous_no" property="parentAnonymousNo"/>
+        <association property="comment" resultMap="CommentEntityMap"/>
+    </resultMap>
+
+    <resultMap id="AdminCommentProjectionMap" type="com.echofeed.post.comment.entity.projection.AdminCommentProjection">
+        <result column="post_title" property="postTitle"/>
+        <result column="like_count" property="likeCount"/>
+        <result column="pinned_id" property="pinnedId"/>
+        <result column="hot_id" property="hotId"/>
+        <result column="post_operable" property="postOperable"/>
+        <result column="latest_operator_name" property="latestOperatorName"/>
+        <result column="latest_operated_at" property="latestOperatedAt"/>
+        <result column="total_points" property="totalPoints"/>
+        <association property="comment" resultMap="CommentEntityMap"/>
+    </resultMap>
+
+    <sql id="commentColumns">
+        id, scene, post_id, parent_id, root_id, level, author_id, author_space_id,
+        author_name, author_space_name, author_avatar_url, is_anonymous, anonymous_no,
+        anonymous_nickname, anonymous_avatar_key, content, client_request_id::text AS client_request_id,
+        request_hash, status, manage_version, published_at, selected_at, deleted_at, deleted_by,
+        is_featured, first_featured_at, first_featured_month, created_at, updated_at, deleted
+    </sql>
+
+    <sql id="commentAliasColumns">
+        c.id, c.scene, c.post_id, c.parent_id, c.root_id, c.level, c.author_id, c.author_space_id,
+        c.author_name, c.author_space_name, c.author_avatar_url, c.is_anonymous, c.anonymous_no,
+        c.anonymous_nickname, c.anonymous_avatar_key, c.content, c.client_request_id::text AS client_request_id,
+        c.request_hash, c.status, c.manage_version, c.published_at, c.selected_at, c.deleted_at, c.deleted_by,
+        c.is_featured, c.first_featured_at, c.first_featured_month, c.created_at, c.updated_at, c.deleted
+    </sql>
+
+    <sql id="adminCommentWhere">
+        c.scene = #{scene}
+        AND c.id &lt;= #{snapshotId}
+        <choose>
+            <when test="featuredScene">
+                <choose>
+                    <when test="status == null or status == '' or status == 'all'">
+                        AND c.deleted = 0 AND c.status IN (1, 2, 3, 5)
+                    </when>
+                    <when test="status == 'userDeleted'">
+                        AND c.deleted = 1 AND c.status = 4
+                    </when>
+                    <when test="status == 'selected'">
+                        AND c.deleted = 0 AND c.status = 1
+                    </when>
+                    <when test="status == 'pendingSelection'">
+                        AND c.deleted = 0 AND c.status = 2
+                    </when>
+                    <when test="status == 'notSelected'">
+                        AND c.deleted = 0 AND c.status = 3
+                    </when>
+                    <when test="status == 'riskDeleted'">
+                        AND c.deleted = 0 AND c.status = 5
+                    </when>
+                    <otherwise>
+                        AND 1 = 0
+                    </otherwise>
+                </choose>
+            </when>
+            <otherwise>
+                <choose>
+                    <when test="status == 'userDeleted'">
+                        AND c.deleted = 1 AND c.status = 4
+                    </when>
+                    <when test="status == 'published'">
+                        AND c.deleted = 0 AND c.status = 1
+                    </when>
+                    <otherwise>
+                        AND ((c.deleted = 0 AND c.status = 1) OR (c.deleted = 1 AND c.status = 4))
+                    </otherwise>
+                </choose>
+            </otherwise>
+        </choose>
+        <if test="escapedCommentKeyword != null and escapedCommentKeyword != ''">
+            AND c.content ILIKE CONCAT('%', #{escapedCommentKeyword}, '%') ESCAPE '\'
+        </if>
+        <if test="escapedPostKeyword != null and escapedPostKeyword != ''">
+            AND (p.title ILIKE CONCAT('%', #{escapedPostKeyword}, '%') ESCAPE '\'
+                 OR p.content ILIKE CONCAT('%', #{escapedPostKeyword}, '%') ESCAPE '\')
+        </if>
+        <if test="isFeatured != null">
+            AND c.is_featured = #{isFeatured}
+        </if>
+        <if test="userId &gt; 0">
+            AND c.author_id = #{userId}
+        </if>
+        <if test="spaceId &gt; 0">
+            AND c.author_space_id = #{spaceId}
+        </if>
+        <if test="createdFromUtc != null">
+            AND c.created_at &gt;= #{createdFromUtc}
+        </if>
+        <if test="createdToUtc != null">
+            AND c.created_at &lt; #{createdToUtc}
+        </if>
+    </sql>
+
+    <select id="selectByRequest" resultMap="CommentEntityMap">
+        SELECT <include refid="commentColumns"/>
+        FROM tbl_community_comments
+        WHERE scene = #{scene}
+          AND author_id = #{authorId}
+          AND client_request_id = CAST(#{clientRequestId} AS uuid)
+        LIMIT 1
+    </select>
+
+    <select id="selectBySceneAndId" resultMap="CommentEntityMap">
+        SELECT <include refid="commentColumns"/>
+        FROM tbl_community_comments
+        WHERE scene = #{scene}
+          AND id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectByScenePostAndId" resultMap="CommentEntityMap">
+        SELECT <include refid="commentColumns"/>
+        FROM tbl_community_comments
+        WHERE scene = #{scene}
+          AND post_id = #{postId}
+          AND id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectActiveParent" resultMap="CommentEntityMap">
+        SELECT <include refid="commentColumns"/>
+        FROM tbl_community_comments
+        WHERE scene = #{scene}
+          AND post_id = #{postId}
+          AND id = #{parentId}
+          AND status = 1
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="selectDistinctAnonymousNos" resultType="java.lang.Long">
+        SELECT DISTINCT anonymous_no
+        FROM tbl_community_comments
+        WHERE scene = #{scene}
+          AND post_id = #{postId}
+          AND author_id = #{authorId}
+          AND is_anonymous = TRUE
+          AND anonymous_no &gt; 0
+    </select>
+
+    <select id="nextCommentId" resultType="java.lang.Long" flushCache="true">
+        SELECT nextval(pg_get_serial_sequence('tbl_community_comments', 'id'))
+    </select>
+
+    <insert id="insertIgnoreConflict">
+        INSERT INTO tbl_community_comments (
+            id, scene, post_id, parent_id, root_id, level, author_id, author_space_id,
+            author_name, author_space_name, author_avatar_url, is_anonymous, anonymous_no,
+            anonymous_nickname, anonymous_avatar_key, content, client_request_id, request_hash,
+            status, manage_version, published_at, created_at, updated_at, deleted
+        ) VALUES (
+            #{id}, #{scene}, #{postId}, #{parentId}, #{rootId}, #{level}, #{authorId}, #{authorSpaceId},
+            #{authorName}, #{authorSpaceName}, #{authorAvatarUrl}, #{anonymous}, #{anonymousNo},
+            #{anonymousNickname}, #{anonymousAvatarKey}, #{content}, CAST(#{clientRequestId} AS uuid), #{requestHash},
+            #{status}, 0, #{publishedAt}, #{createdAt}, #{updatedAt}, 0
+        )
+        ON CONFLICT (scene, author_id, client_request_id) DO NOTHING
+    </insert>
+
+    <select id="selectForLike" resultMap="CommentEntityMap">
+        SELECT <include refid="commentColumns"/>
+        FROM tbl_community_comments
+        WHERE scene = #{scene}
+          AND id = #{commentId}
+          AND deleted = 0
+        <choose>
+            <when test="featured">
+                AND (status = 1 OR (status IN (2, 3) AND author_id = #{actorId}))
+            </when>
+            <otherwise>
+                AND status = 1
+            </otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <select id="lockBySceneAndIdForUpdate" resultMap="CommentEntityMap" flushCache="true">
+        SELECT <include refid="commentColumns"/>
+        FROM tbl_community_comments
+        WHERE scene = #{scene}
+          AND id = #{commentId}
+        FOR UPDATE
+    </select>
+
+    <update id="softDeleteFeatured">
+        UPDATE tbl_community_comments
+        SET deleted = 1,
+            status = 4,
+            manage_version = manage_version + 1,
+            deleted_at = #{deletedAt},
+            deleted_by = #{actorId},
+            updated_at = #{updatedAt}
+        WHERE scene = #{scene}
+          AND id = #{commentId}
+          AND author_id = #{actorId}
+          AND deleted = 0
+    </update>
+
+    <select id="cascadeDeleteDiscoverSubtree"
+            resultType="com.echofeed.post.comment.entity.projection.CommentDeleteCountsProjection"
+            flushCache="true">
+        WITH RECURSIVE subtree AS (
+            SELECT id, parent_id
+            FROM tbl_community_comments
+            WHERE scene = #{scene}
+              AND post_id = #{postId}
+              AND id = #{commentId}
+              AND deleted = 0
+              AND status = 1
+            UNION ALL
+            SELECT c.id, c.parent_id
+            FROM tbl_community_comments c
+            JOIN subtree s ON c.parent_id = s.id
+            WHERE c.scene = #{scene}
+              AND c.post_id = #{postId}
+              AND c.deleted = 0
+              AND c.status = 1
+        ), changed AS (
+            UPDATE tbl_community_comments c
+            SET deleted = 1,
+                status = 4,
+                deleted_at = #{deletedAt},
+                deleted_by = #{deletedBy},
+                updated_at = #{updatedAt}
+            FROM subtree s
+            WHERE c.id = s.id
+              AND c.scene = #{scene}
+            RETURNING c.id, c.parent_id
+        ), ext_removed AS (
+            UPDATE tbl_community_comment_ext e
+            SET deleted = 1,
+                like_count = 0,
+                direct_reply_count = 0,
+                updated_at = #{updatedAt}
+            FROM changed c
+            WHERE e.scene = #{scene}
+              AND e.comment_id = c.id
+              AND e.deleted = 0
+            RETURNING e.id
+        ), likes_removed AS (
+            UPDATE tbl_community_comment_likes l
+            SET deleted = 1,
+                updated_at = #{updatedAt}
+            FROM changed c
+            WHERE l.scene = #{scene}
+              AND l.comment_id = c.id
+              AND l.deleted = 0
+            RETURNING l.id
+        ), parents AS (
+            SELECT parent_id, count(*) AS n
+            FROM changed
+            WHERE parent_id IS NOT NULL
+              AND parent_id NOT IN (SELECT id FROM changed)
+            GROUP BY parent_id
+        ), parents_updated AS (
+            UPDATE tbl_community_comment_ext e
+            SET direct_reply_count = e.direct_reply_count - p.n,
+                updated_at = #{updatedAt}
+            FROM parents p
+            WHERE e.scene = #{scene}
+              AND e.comment_id = p.parent_id
+              AND e.deleted = 0
+              AND e.direct_reply_count &gt;= p.n
+            RETURNING e.id
+        ), states_updated AS (
+            UPDATE tbl_community_comment_post_states
+            SET public_comment_count = public_comment_count - (SELECT count(*) FROM changed),
+                public_root_count = public_root_count - (SELECT count(*) FROM changed WHERE parent_id IS NULL),
+                pinned_comment_id = CASE WHEN pinned_comment_id IN (SELECT id FROM changed) THEN NULL ELSE pinned_comment_id END,
+                updated_at = #{updatedAt}
+            WHERE scene = #{scene}
+              AND post_id = #{postId}
+              AND deleted = 0
+              AND public_comment_count &gt;= (SELECT count(*) FROM changed)
+              AND public_root_count &gt;= (SELECT count(*) FROM changed WHERE parent_id IS NULL)
+            RETURNING id
+        )
+        SELECT (SELECT count(*) FROM changed) AS removed,
+               (SELECT count(*) FROM ext_removed) AS extRemoved,
+               (SELECT count(*) FROM parents) AS parentsExpected,
+               (SELECT count(*) FROM parents_updated) AS parentsUpdated,
+               (SELECT count(*) FROM states_updated) AS statesUpdated
+    </select>
+
+    <update id="updateFeaturedStatus">
+        UPDATE tbl_community_comments
+        SET is_featured = #{featured},
+            first_featured_at = COALESCE(first_featured_at, CASE WHEN #{featured} THEN #{effectiveAt}::timestamptz END),
+            first_featured_month = COALESCE(first_featured_month, CASE WHEN #{featured} THEN #{month}::date END)
+        WHERE id = #{commentId}
+          AND scene = 'discover'
+          AND deleted = 0
+          AND (status = 1 OR NOT #{featured})
+    </update>
+
+    <update id="updateFeaturedAdminStatus">
+        UPDATE tbl_community_comments
+        SET status = #{nextStatus},
+            manage_version = #{nextVersion},
+            <if test="selectedAt != null">
+                selected_at = #{selectedAt},
+            </if>
+            updated_at = #{updatedAt}
+        WHERE scene = #{scene}
+          AND id = #{commentId}
+          AND status = #{oldStatus}
+          AND manage_version = #{expectedVersion}
+          AND deleted = 0
+    </update>
+
+    <select id="countInconsistentExt" resultType="long">
+        SELECT count(*)
+        FROM tbl_community_comments c
+        LEFT JOIN tbl_community_comment_ext e
+               ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+        WHERE c.scene = #{scene}
+          AND c.post_id = #{postId}
+          AND c.deleted = 0
+          AND c.status = 1
+          AND e.id IS NULL
+    </select>
+
+    <select id="selectSnapshotKeys" resultType="com.echofeed.post.comment.entity.projection.CommentSnapshotKeyProjection">
+        SELECT COALESCE((SELECT max(id) FROM tbl_community_comments WHERE scene = #{scene} AND post_id = #{postId}), 0) AS cutoffId,
+               COALESCE((SELECT c.root_id
+                         FROM tbl_community_comment_post_states s
+                         JOIN tbl_community_comments c
+                           ON c.id = s.pinned_comment_id
+                          AND c.scene = s.scene
+                          AND c.post_id = s.post_id
+                          AND c.deleted = 0
+                          AND c.status = 1
+                         WHERE s.scene = #{scene}
+                           AND s.post_id = #{postId}
+                           AND s.deleted = 0), 0) AS pinRootId
+    </select>
+
+    <select id="selectHotComment" resultType="com.echofeed.post.comment.entity.projection.CommentHotRowProjection">
+        SELECT c.id AS id, c.root_id AS rootId
+        FROM tbl_community_comments c
+        JOIN tbl_community_comment_ext e
+          ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+        WHERE c.scene = #{scene}
+          AND c.post_id = #{postId}
+          AND c.deleted = 0
+          AND c.status = 1
+          AND e.like_count &gt; 0
+        ORDER BY e.like_count DESC, c.published_at ASC, c.id ASC
+        LIMIT 1
+    </select>
+
+    <sql id="cursorTierCommonWhere">
+        c.scene = #{scene}
+        AND c.post_id = #{postId}
+        AND c.deleted = 0
+        <choose>
+            <when test="featured">
+                AND (c.status = 1 OR (c.author_id = #{actorId} AND c.status IN (2, 3, 5)))
+            </when>
+            <otherwise>
+                AND c.status = 1
+            </otherwise>
+        </choose>
+        AND c.id &lt;= #{cutoffId}
+        <choose>
+            <when test="rootId == 0">
+                AND c.parent_id IS NULL
+            </when>
+            <otherwise>
+                AND c.root_id = #{rootId} AND c.parent_id IS NOT NULL
+            </otherwise>
+        </choose>
+    </sql>
+
+    <sql id="cursorTierOrderBy">
+        <choose>
+            <when test="before">
+                ORDER BY COALESCE(e.like_count, 0) ASC, c.published_at DESC, c.id DESC
+            </when>
+            <otherwise>
+                ORDER BY COALESCE(e.like_count, 0) DESC, c.published_at ASC, c.id ASC
+            </otherwise>
+        </choose>
+        LIMIT #{limit}
+    </sql>
+
+    <select id="selectCursorPage" resultMap="CommentRecordProjectionMap">
+        SELECT c.*,
+               EXISTS(
+                   SELECT 1 FROM tbl_community_comment_likes l
+                   WHERE l.scene = c.scene AND l.comment_id = c.id AND l.user_id = #{actorId} AND l.deleted = 0
+               ) AS liked_by_me,
+               COALESCE(p.author_id, 0) AS parent_author_id,
+               COALESCE(p.author_name, '') AS parent_author_name,
+               COALESCE(p.is_anonymous, FALSE) AS parent_is_anonymous,
+               p.anonymous_no AS parent_anonymous_no,
+               CASE WHEN c.parent_id IS NULL THEN (
+                   SELECT count(*) FROM tbl_community_comments d
+                   WHERE d.scene = c.scene
+                     AND d.root_id = c.id
+                     AND d.parent_id IS NOT NULL
+                     AND d.deleted = 0
+                     AND d.status = 1
+                     AND d.id &lt;= #{cutoffId}
+               ) ELSE 0 END AS reply_count
+        FROM (
+            (
+                SELECT <include refid="commentAliasColumns"/>,
+                       e.id AS ext_id,
+                       COALESCE(e.like_count, 0) AS like_count,
+                       COALESCE(e.direct_reply_count, 0) AS direct_reply_count,
+                       0 AS tier
+                FROM tbl_community_comments c
+                LEFT JOIN tbl_community_comment_ext e
+                       ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+                WHERE <include refid="cursorTierCommonWhere"/>
+                  AND c.id = #{firstTargetId}
+                  <if test="anchor != null">
+                      <choose>
+                          <when test="before">
+                              AND (0, -COALESCE(e.like_count, 0), c.published_at, c.id)
+                                  &lt; (#{anchor.tier}, #{negAnchorLikeCount}, #{anchor.publishedAt}, #{anchor.id})
+                          </when>
+                          <otherwise>
+                              AND (0, -COALESCE(e.like_count, 0), c.published_at, c.id)
+                                  &gt; (#{anchor.tier}, #{negAnchorLikeCount}, #{anchor.publishedAt}, #{anchor.id})
+                          </otherwise>
+                      </choose>
+                  </if>
+                <include refid="cursorTierOrderBy"/>
+            )
+            UNION ALL
+            (
+                SELECT <include refid="commentAliasColumns"/>,
+                       e.id AS ext_id,
+                       COALESCE(e.like_count, 0) AS like_count,
+                       COALESCE(e.direct_reply_count, 0) AS direct_reply_count,
+                       1 AS tier
+                FROM tbl_community_comments c
+                LEFT JOIN tbl_community_comment_ext e
+                       ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+                WHERE <include refid="cursorTierCommonWhere"/>
+                  AND c.id = #{hotTargetId}
+                  AND c.id &lt;&gt; #{firstTargetId}
+                  <if test="anchor != null">
+                      <choose>
+                          <when test="before">
+                              AND (1, -COALESCE(e.like_count, 0), c.published_at, c.id)
+                                  &lt; (#{anchor.tier}, #{negAnchorLikeCount}, #{anchor.publishedAt}, #{anchor.id})
+                          </when>
+                          <otherwise>
+                              AND (1, -COALESCE(e.like_count, 0), c.published_at, c.id)
+                                  &gt; (#{anchor.tier}, #{negAnchorLikeCount}, #{anchor.publishedAt}, #{anchor.id})
+                          </otherwise>
+                      </choose>
+                  </if>
+                <include refid="cursorTierOrderBy"/>
+            )
+            UNION ALL
+            (
+                SELECT <include refid="commentAliasColumns"/>,
+                       e.id AS ext_id,
+                       COALESCE(e.like_count, 0) AS like_count,
+                       COALESCE(e.direct_reply_count, 0) AS direct_reply_count,
+                       2 AS tier
+                FROM tbl_community_comments c
+                LEFT JOIN tbl_community_comment_ext e
+                       ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+                WHERE <include refid="cursorTierCommonWhere"/>
+                  AND c.id &lt;&gt; #{firstTargetId}
+                  AND c.id &lt;&gt; #{hotTargetId}
+                  <if test="anchor != null">
+                      <choose>
+                          <when test="before">
+                              AND (2, -COALESCE(e.like_count, 0), c.published_at, c.id)
+                                  &lt; (#{anchor.tier}, #{negAnchorLikeCount}, #{anchor.publishedAt}, #{anchor.id})
+                          </when>
+                          <otherwise>
+                              AND (2, -COALESCE(e.like_count, 0), c.published_at, c.id)
+                                  &gt; (#{anchor.tier}, #{negAnchorLikeCount}, #{anchor.publishedAt}, #{anchor.id})
+                          </otherwise>
+                      </choose>
+                  </if>
+                <include refid="cursorTierOrderBy"/>
+            )
+        ) c
+        LEFT JOIN tbl_community_comments p
+               ON p.scene = c.scene AND p.id = c.parent_id AND p.deleted = 0 AND p.status = 1
+        <choose>
+            <when test="before">
+                ORDER BY c.tier DESC, c.like_count ASC, c.published_at DESC, c.id DESC
+            </when>
+            <otherwise>
+                ORDER BY c.tier ASC, c.like_count DESC, c.published_at ASC, c.id ASC
+            </otherwise>
+        </choose>
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectRecordsByIds" resultMap="CommentRecordProjectionMap">
+        SELECT <include refid="commentAliasColumns"/>,
+               e.id AS ext_id,
+               COALESCE(e.like_count, 0) AS like_count,
+               COALESCE(e.direct_reply_count, 0) AS direct_reply_count,
+               0 AS tier,
+               EXISTS(
+                   SELECT 1 FROM tbl_community_comment_likes l
+                   WHERE l.scene = c.scene AND l.comment_id = c.id AND l.user_id = #{actorId} AND l.deleted = 0
+               ) AS liked_by_me,
+               COALESCE(p.author_id, 0) AS parent_author_id,
+               COALESCE(p.author_name, '') AS parent_author_name,
+               COALESCE(p.is_anonymous, FALSE) AS parent_is_anonymous,
+               p.anonymous_no AS parent_anonymous_no,
+               CASE WHEN c.parent_id IS NULL THEN (
+                   SELECT count(*) FROM tbl_community_comments d
+                   WHERE d.scene = c.scene
+                     AND d.root_id = c.id
+                     AND d.parent_id IS NOT NULL
+                     AND d.deleted = 0
+                     AND d.status = 1
+                     AND d.id &lt;= #{cutoffId}
+               ) ELSE 0 END AS reply_count
+        FROM tbl_community_comments c
+        LEFT JOIN tbl_community_comment_ext e
+               ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+        LEFT JOIN tbl_community_comments p
+               ON p.scene = c.scene AND p.id = c.parent_id AND p.deleted = 0 AND p.status = 1
+        <choose>
+            <when test="ids != null and !ids.isEmpty()">
+                WHERE c.scene = #{scene}
+                  AND c.post_id = #{postId}
+                  AND c.id IN
+                  <foreach collection="ids" item="id" open="(" separator="," close=")">
+                      #{id}
+                  </foreach>
+                  AND c.id &lt;= #{cutoffId}
+                  AND c.deleted = 0
+                  <choose>
+                      <when test="featured">
+                          AND (c.status = 1 OR (c.author_id = #{actorId} AND c.status IN (2, 3, 5)))
+                      </when>
+                      <otherwise>
+                          AND c.status = 1
+                      </otherwise>
+                  </choose>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="selectReplyPreviews" resultMap="CommentRecordProjectionMap">
+        SELECT c.*,
+               0 AS reply_count,
+               EXISTS(
+                   SELECT 1 FROM tbl_community_comment_likes l
+                   WHERE l.scene = c.scene AND l.comment_id = c.id AND l.user_id = #{actorId} AND l.deleted = 0
+               ) AS liked_by_me,
+               COALESCE(p.author_id, 0) AS parent_author_id,
+               COALESCE(p.author_name, '') AS parent_author_name,
+               COALESCE(p.is_anonymous, FALSE) AS parent_is_anonymous,
+               p.anonymous_no AS parent_anonymous_no
+        FROM tbl_community_comments root
+        JOIN LATERAL (
+            SELECT d.id, d.scene, d.post_id, d.parent_id, d.root_id, d.level, d.author_id, d.author_space_id,
+                   d.author_name, d.author_space_name, d.author_avatar_url, d.is_anonymous, d.anonymous_no,
+                   d.anonymous_nickname, d.anonymous_avatar_key, d.content, d.client_request_id::text AS client_request_id,
+                   d.request_hash, d.status, d.manage_version, d.published_at, d.selected_at, d.deleted_at, d.deleted_by,
+                   d.is_featured, d.first_featured_at, d.first_featured_month, d.created_at, d.updated_at, d.deleted,
+                   e.id AS ext_id,
+                   COALESCE(e.like_count, 0) AS like_count,
+                   COALESCE(e.direct_reply_count, 0) AS direct_reply_count,
+                   CASE WHEN d.id = #{pinId} THEN 0
+                        WHEN d.id = #{hotId} AND d.id &lt;&gt; #{pinId} THEN 1
+                        ELSE 2 END AS tier
+            FROM tbl_community_comments d
+            LEFT JOIN tbl_community_comment_ext e
+                   ON e.scene = d.scene AND e.comment_id = d.id AND e.deleted = 0
+            WHERE d.scene = root.scene
+              AND d.post_id = root.post_id
+              AND d.root_id = root.id
+              AND d.parent_id IS NOT NULL
+              AND d.deleted = 0
+              AND d.status = 1
+              AND d.id &lt;= #{cutoffId}
+            ORDER BY tier, like_count DESC, d.published_at, d.id
+            LIMIT 2
+        ) c ON TRUE
+        LEFT JOIN tbl_community_comments p
+               ON p.scene = c.scene AND p.id = c.parent_id AND p.deleted = 0 AND p.status = 1
+        <choose>
+            <when test="rootIds != null and !rootIds.isEmpty()">
+                WHERE root.scene = #{scene}
+                  AND root.post_id = #{postId}
+                  AND root.id IN
+                  <foreach collection="rootIds" item="rootId" open="(" separator="," close=")">
+                      #{rootId}
+                  </foreach>
+                  AND root.parent_id IS NULL
+                  AND root.deleted = 0
+                  AND root.status = 1
+                ORDER BY c.root_id, c.tier, c.like_count DESC, c.published_at, c.id
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="existsAnyInPost" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM tbl_community_comments
+            WHERE scene = #{scene} AND post_id = #{postId}
+        )
+    </select>
+
+    <select id="existsActiveInPost" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM tbl_community_comments
+            WHERE scene = #{scene}
+              AND post_id = #{postId}
+              AND id = #{commentId}
+              AND deleted = 0
+              AND status = 1
+        )
+    </select>
+
+    <select id="needsLikeProfile" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM tbl_community_comments c
+            WHERE c.scene = #{scene}
+              AND c.id = #{commentId}
+              AND c.deleted = 0
+              AND c.status = 1
+              AND c.author_id &lt;&gt; #{actorId}
+              AND NOT EXISTS(
+                  SELECT 1 FROM tbl_community_interaction_reminders m
+                  WHERE m.scene = c.scene
+                    AND m.type = 'like'
+                    AND m.source_comment_id = c.id
+                    AND m.actor_id = #{actorId}
+              )
+        )
+    </select>
+
+    <select id="selectMaxIdByScene" resultType="long">
+        SELECT COALESCE(max(id), 0)
+        FROM tbl_community_comments
+        WHERE scene = #{scene}
+    </select>
+
+    <select id="countAdminComments" resultType="long">
+        SELECT count(*)
+        FROM tbl_community_comments c
+        JOIN posts p ON p.id = c.post_id
+        WHERE <include refid="adminCommentWhere"/>
+    </select>
+
+    <select id="selectAdminComments" resultMap="AdminCommentProjectionMap">
+        WITH selected AS (
+            SELECT c.id, c.post_id
+            FROM tbl_community_comments c
+            JOIN posts p ON p.id = c.post_id
+            WHERE <include refid="adminCommentWhere"/>
+            ORDER BY c.id DESC
+            LIMIT #{limit} OFFSET #{offset}
+        ), hot AS (
+            SELECT DISTINCT ON (c.post_id) c.post_id, c.id
+            FROM tbl_community_comments c
+            JOIN tbl_community_comment_ext e
+              ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+            WHERE c.scene = #{scene}
+              AND c.deleted = 0
+              AND c.status = 1
+              AND e.like_count &gt; 0
+              AND c.post_id IN (SELECT post_id FROM selected)
+            ORDER BY c.post_id, e.like_count DESC, c.published_at ASC, c.id ASC
+        )
+        SELECT <include refid="commentAliasColumns"/>,
+               COALESCE((SELECT SUM(sc.points)
+                         FROM tbl_score_content_state sc
+                         WHERE sc.content_type = 2 AND sc.content_id = c.id AND sc.status = 1), 0) AS total_points,
+               p.title AS post_title,
+               COALESCE(e.like_count, 0) AS like_count,
+               COALESCE(s.pinned_comment_id, 0) AS pinned_id,
+               COALESCE(h.id, 0) AS hot_id,
+               (p.status = 1 AND NOT p.is_deleted
+                AND (cardinality(p.target_audience) = 0 OR #{audience} = ANY(p.target_audience))) AS post_operable,
+               COALESCE(latest.operator_name, '') AS latest_operator_name,
+               latest.created_at AS latest_operated_at
+        FROM selected x
+        JOIN tbl_community_comments c ON c.id = x.id
+        JOIN posts p ON p.id = c.post_id
+        LEFT JOIN tbl_community_comment_ext e
+               ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+        LEFT JOIN tbl_community_comment_post_states s
+               ON s.scene = c.scene AND s.post_id = c.post_id AND s.deleted = 0
+        LEFT JOIN hot h ON h.post_id = c.post_id
+        LEFT JOIN LATERAL (
+            SELECT l.operator_name, l.created_at
+            FROM tbl_community_comment_admin_logs l
+            WHERE l.scene = c.scene
+              AND l.scope = 'comment'
+              AND l.post_id = c.post_id
+              AND l.deleted = 0
+              AND (l.comment_id = c.id OR l.old_pinned_id = c.id OR l.new_pinned_id = c.id)
+            ORDER BY l.id DESC
+            LIMIT 1
+        ) latest ON TRUE
+        ORDER BY c.id DESC
+    </select>
+
+    <select id="selectAdminCommentDetail" resultMap="AdminCommentProjectionMap">
+        WITH target AS (
+            SELECT <include refid="commentColumns"/>
+            FROM tbl_community_comments
+            WHERE scene = #{scene} AND id = #{id}
+        ), hot AS (
+            SELECT c.id
+            FROM tbl_community_comments c
+            JOIN tbl_community_comment_ext e
+              ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+            WHERE c.scene = #{scene}
+              AND c.post_id = (SELECT post_id FROM target)
+              AND c.deleted = 0
+              AND c.status = 1
+              AND e.like_count &gt; 0
+            ORDER BY e.like_count DESC, c.published_at ASC, c.id ASC
+            LIMIT 1
+        )
+        SELECT c.*,
+               COALESCE((SELECT SUM(sc.points)
+                         FROM tbl_score_content_state sc
+                         WHERE sc.content_type = 2 AND sc.content_id = c.id AND sc.status = 1), 0) AS total_points,
+               p.title AS post_title,
+               COALESCE(e.like_count, 0) AS like_count,
+               COALESCE(s.pinned_comment_id, 0) AS pinned_id,
+               COALESCE((SELECT id FROM hot), 0) AS hot_id,
+               (p.status = 1 AND NOT p.is_deleted
+                AND (cardinality(p.target_audience) = 0 OR #{audience} = ANY(p.target_audience))) AS post_operable,
+               COALESCE(latest.operator_name, '') AS latest_operator_name,
+               latest.created_at AS latest_operated_at
+        FROM target c
+        JOIN posts p ON p.id = c.post_id
+        LEFT JOIN tbl_community_comment_ext e
+               ON e.scene = c.scene AND e.comment_id = c.id AND e.deleted = 0
+        LEFT JOIN tbl_community_comment_post_states s
+               ON s.scene = c.scene AND s.post_id = c.post_id AND s.deleted = 0
+        LEFT JOIN LATERAL (
+            SELECT l.operator_name, l.created_at
+            FROM tbl_community_comment_admin_logs l
+            WHERE l.scene = c.scene
+              AND l.scope = 'comment'
+              AND l.post_id = c.post_id
+              AND l.deleted = 0
+              AND (l.comment_id = c.id OR l.old_pinned_id = c.id OR l.new_pinned_id = c.id)
+            ORDER BY l.id DESC
+            LIMIT 1
+        ) latest ON TRUE
+    </select>
+
+    <select id="existsAdminComment" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1
+            FROM tbl_community_comments c
+            JOIN posts p ON p.id = c.post_id
+            WHERE c.scene = #{scene} AND c.id = #{id}
+        )
+    </select>
+
+</mapper>

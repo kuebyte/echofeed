@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.comment.mapper.CommentPostStateMapper">
+
+    <resultMap id="CommentPostStateMap" type="com.echofeed.post.comment.entity.CommentPostStateEntity">
+        <id column="id" property="id"/>
+        <result column="scene" property="scene"/>
+        <result column="post_id" property="postId"/>
+        <result column="public_comment_count" property="publicCommentCount"/>
+        <result column="public_root_count" property="publicRootCount"/>
+        <result column="pinned_comment_id" property="pinnedCommentId"/>
+        <result column="last_allocated_no" property="lastAllocatedNo"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <select id="selectPostCheck" resultType="com.echofeed.post.comment.entity.projection.CommentPostCheckProjection">
+        SELECT id,
+               status,
+               is_deleted AS deleted,
+               (cardinality(target_audience) = 0 OR #{audience} = ANY(target_audience)) AS visible,
+               <choose>
+                   <when test="featured">comments_enabled</when>
+                   <otherwise>TRUE</otherwise>
+               </choose> AS commentsEnabled
+        FROM posts
+        WHERE id = #{postId}
+        LIMIT 1
+    </select>
+
+    <select id="lockPostForShare"
+            resultType="com.echofeed.post.comment.entity.projection.CommentPostCheckProjection"
+            flushCache="true">
+        SELECT id,
+               status,
+               is_deleted AS deleted,
+               (cardinality(target_audience) = 0 OR #{audience} = ANY(target_audience)) AS visible,
+               <choose>
+                   <when test="featured">comments_enabled</when>
+                   <otherwise>TRUE</otherwise>
+               </choose> AS commentsEnabled
+        FROM posts
+        WHERE id = #{postId}
+        FOR SHARE
+    </select>
+
+    <select id="lockPostForSettingUpdate"
+            resultType="com.echofeed.post.comment.entity.projection.CommentPostCheckProjection"
+            flushCache="true">
+        SELECT id,
+               status,
+               is_deleted AS deleted,
+               (cardinality(target_audience) = 0 OR 2 = ANY(target_audience)) AS visible,
+               comments_enabled AS commentsEnabled
+        FROM posts
+        WHERE id = #{postId}
+          AND status = 1
+          AND NOT is_deleted
+        FOR UPDATE
+    </select>
+
+    <update id="updatePostCommentsEnabled">
+        UPDATE posts
+        SET comments_enabled = #{enabled},
+            updated_at = #{updatedAtSec}
+        WHERE id = #{postId}
+          AND status = 1
+          AND NOT is_deleted
+          AND (cardinality(target_audience) = 0 OR 2 = ANY(target_audience))
+    </update>
+
+    <insert id="insertIgnoreConflict">
+        INSERT INTO tbl_community_comment_post_states (
+            scene, post_id, public_comment_count, public_root_count, last_allocated_no, created_at, updated_at, deleted
+        ) VALUES (
+            #{scene}, #{postId}, 0, 0, 0, #{createdAt}, #{updatedAt}, 0
+        )
+        ON CONFLICT (scene, post_id) DO NOTHING
+    </insert>
+
+    <select id="lockStateForUpdate" resultMap="CommentPostStateMap" flushCache="true">
+        SELECT id, scene, post_id, public_comment_count, public_root_count,
+               pinned_comment_id, last_allocated_no, created_at, updated_at, deleted
+        FROM tbl_community_comment_post_states
+        WHERE scene = #{scene}
+          AND post_id = #{postId}
+          AND deleted = 0
+        FOR UPDATE
+    </select>
+
+    <select id="selectActiveBySceneAndPostId" resultMap="CommentPostStateMap">
+        SELECT id, scene, post_id, public_comment_count, public_root_count,
+               pinned_comment_id, last_allocated_no, created_at, updated_at, deleted
+        FROM tbl_community_comment_post_states
+        WHERE scene = #{scene}
+          AND post_id = #{postId}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <update id="updateLastAllocatedNoCas">
+        UPDATE tbl_community_comment_post_states
+        SET last_allocated_no = #{newNo}
+        WHERE id = #{id}
+          AND last_allocated_no = #{expectedNo}
+    </update>
+
+    <update id="incrementCounts">
+        UPDATE tbl_community_comment_post_states
+        SET public_comment_count = public_comment_count + #{commentsDelta},
+            public_root_count = public_root_count + #{rootsDelta},
+            updated_at = #{updatedAt}
+        WHERE scene = #{scene}
+          AND post_id = #{postId}
+          AND deleted = 0
+    </update>
+
+    <update id="adjustFeaturedCounts">
+        UPDATE tbl_community_comment_post_states
+        SET public_comment_count = public_comment_count + #{delta},
+            public_root_count = public_root_count + #{delta},
+            updated_at = #{updatedAt}
+        WHERE scene = #{scene}
+          AND post_id = #{postId}
+          AND public_comment_count + #{delta} &gt;= 0
+          AND public_root_count + #{delta} &gt;= 0
+    </update>
+
+    <update id="updatePinnedCommentId">
+        UPDATE tbl_community_comment_post_states
+        SET pinned_comment_id = #{pinnedCommentId},
+            updated_at = #{updatedAt}
+        WHERE scene = #{scene}
+          AND post_id = #{postId}
+    </update>
+
+    <select id="selectPostSummaries" resultType="com.echofeed.post.comment.entity.projection.CommentSummaryProjection">
+        SELECT p.id AS postId,
+               p.status AS status,
+               p.is_deleted AS deleted,
+               (cardinality(p.target_audience) = 0 OR #{audience} = ANY(p.target_audience)) AS visible,
+               <choose>
+                   <when test="featured">p.comments_enabled</when>
+                   <otherwise>TRUE</otherwise>
+               </choose> AS commentsEnabled,
+               COALESCE(s.public_comment_count, 0) AS publicCommentCount,
+               COALESCE(s.public_root_count, 0) AS publicRootCount
+        FROM posts p
+        LEFT JOIN tbl_community_comment_post_states s
+               ON s.post_id = p.id AND s.scene = #{scene} AND s.deleted = 0
+        <choose>
+            <when test="postIds != null and !postIds.isEmpty()">
+                WHERE p.id IN
+                <foreach collection="postIds" item="postId" open="(" separator="," close=")">
+                    #{postId}
+                </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+</mapper>

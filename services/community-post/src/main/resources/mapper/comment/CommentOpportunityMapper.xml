@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.comment.mapper.CommentOpportunityMapper">
+
+    <select id="existsOpportunity" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM tbl_community_comment_opportunities
+            WHERE scene = #{scene}
+              AND post_id = #{postId}
+              AND user_id = #{userId}
+        )
+    </select>
+
+    <insert id="insertIgnoreConflict">
+        INSERT INTO tbl_community_comment_opportunities (scene, post_id, user_id, created_at)
+        VALUES (#{scene}, #{postId}, #{userId}, #{createdAt})
+        ON CONFLICT (scene, post_id, user_id) DO NOTHING
+    </insert>
+
+    <select id="selectByPostIdsAndUser" resultType="com.echofeed.post.comment.entity.projection.CommentOpportunityProjection">
+        SELECT o.post_id AS postId,
+               COALESCE(c.id, 0) AS commentId,
+               COALESCE(c.deleted = 0 AND c.status IN (2, 3, 5), FALSE) AS visiblePrivate
+        FROM tbl_community_comment_opportunities o
+        LEFT JOIN tbl_community_comments c
+               ON c.scene = o.scene AND c.post_id = o.post_id AND c.author_id = o.user_id
+        <choose>
+            <when test="postIds != null and !postIds.isEmpty()">
+                WHERE o.scene = #{scene}
+                  AND o.user_id = #{userId}
+                  AND o.post_id IN
+                  <foreach collection="postIds" item="postId" open="(" separator="," close=")">
+                      #{postId}
+                  </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </select>
+
+</mapper>

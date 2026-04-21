@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.comment.mapper.InteractionReminderMapper">
+
+    <resultMap id="InteractionReminderProjectionMap" type="com.echofeed.post.comment.entity.projection.InteractionReminderProjection">
+        <id column="id" property="id"/>
+        <result column="scene" property="scene"/>
+        <result column="type" property="type"/>
+        <result column="recipient_id" property="recipientId"/>
+        <result column="actor_id" property="actorId"/>
+        <result column="post_id" property="postId"/>
+        <result column="source_comment_id" property="sourceCommentId"/>
+        <result column="parent_comment_id" property="parentCommentId"/>
+        <result column="root_comment_id" property="rootCommentId"/>
+        <result column="actor_name" property="actorName"/>
+        <result column="actor_is_anonymous" property="actorAnonymous"/>
+        <result column="actor_anonymous_no" property="actorAnonymousNo"/>
+        <result column="read_at" property="readAt"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+        <result column="target_status" property="targetStatus"/>
+        <result column="target_excerpt" property="targetExcerpt"/>
+        <result column="parent_excerpt" property="parentExcerpt"/>
+    </resultMap>
+
+    <insert id="insertIgnoreConflict">
+        INSERT INTO tbl_community_interaction_reminders (
+            scene, type, recipient_id, actor_id, post_id, source_comment_id, parent_comment_id, root_comment_id,
+            actor_name, actor_is_anonymous, actor_anonymous_no, created_at, updated_at, deleted
+        ) VALUES (
+            #{scene}, #{type}, #{recipientId}, #{actorId}, #{postId}, #{sourceCommentId}, #{parentCommentId}, #{rootCommentId},
+            #{actorName}, #{actorAnonymous}, #{actorAnonymousNo}, #{createdAt}, #{updatedAt}, 0
+        )
+        ON CONFLICT (scene, type, source_comment_id, actor_id) DO NOTHING
+    </insert>
+
+    <select id="selectReminderPage" resultMap="InteractionReminderProjectionMap">
+        SELECT m.id, m.scene, m.type, m.recipient_id, m.actor_id, m.post_id,
+               m.source_comment_id, m.parent_comment_id, m.root_comment_id,
+               m.actor_name, m.actor_is_anonymous, m.actor_anonymous_no,
+               m.read_at, m.created_at, m.updated_at, m.deleted,
+               CASE
+                   WHEN p.id IS NULL OR p.is_deleted OR p.status &lt;&gt; 1
+                        OR NOT (cardinality(p.target_audience) = 0 OR #{audience} = ANY(p.target_audience))
+                       THEN 'post_unavailable'
+                   WHEN c.id IS NULL THEN 'unavailable'
+                   WHEN c.deleted &lt;&gt; 0 OR c.status &lt;&gt; 1 THEN 'deleted'
+                   ELSE 'available'
+               END AS target_status,
+               CASE
+                   WHEN p.id IS NOT NULL AND NOT p.is_deleted AND p.status = 1
+                        AND (cardinality(p.target_audience) = 0 OR #{audience} = ANY(p.target_audience))
+                        AND c.deleted = 0 AND c.status = 1
+                       THEN left(c.content, 80)
+                   ELSE ''
+               END AS target_excerpt,
+               CASE
+                   WHEN m.type = 'reply'
+                        AND p.id IS NOT NULL AND NOT p.is_deleted AND p.status = 1
+                        AND (cardinality(p.target_audience) = 0 OR #{audience} = ANY(p.target_audience))
+                        AND c.deleted = 0 AND c.status = 1
+                        AND parent.deleted = 0 AND parent.status = 1
+                       THEN left(parent.content, 80)
+                   ELSE ''
+               END AS parent_excerpt
+        FROM (
+            SELECT id, scene, type, recipient_id, actor_id, post_id,
+                   source_comment_id, parent_comment_id, root_comment_id,
+                   actor_name, actor_is_anonymous, actor_anonymous_no,
+                   read_at, created_at, updated_at, deleted
+            FROM tbl_community_interaction_reminders
+            WHERE scene = #{scene}
+              AND recipient_id = #{recipientId}
+              AND deleted = 0
+              <if test="beforeId &gt; 0">
+                  AND id &lt; #{beforeId}
+              </if>
+            ORDER BY id DESC
+            LIMIT #{limit}
+        ) m
+        LEFT JOIN posts p ON p.id = m.post_id
+        LEFT JOIN tbl_community_comments c
+               ON c.id = m.source_comment_id AND c.scene = m.scene AND c.post_id = m.post_id
+        LEFT JOIN tbl_community_comments parent
+               ON parent.id = m.parent_comment_id AND parent.scene = m.scene AND parent.post_id = m.post_id
+        ORDER BY m.id DESC
+    </select>
+
+    <select id="countUnread" resultType="long">
+        SELECT count(*)
+        FROM tbl_community_interaction_reminders
+        WHERE scene = #{scene}
+          AND recipient_id = #{recipientId}
+          AND deleted = 0
+          AND read_at IS NULL
+    </select>
+
+    <update id="markReadAll">
+        UPDATE tbl_community_interaction_reminders
+        SET read_at = #{readAt},
+            updated_at = #{updatedAt}
+        WHERE scene = #{scene}
+          AND recipient_id = #{recipientId}
+          AND deleted = 0
+          AND read_at IS NULL
+    </update>
+
+    <update id="markReadByIds">
+        UPDATE tbl_community_interaction_reminders
+        SET read_at = #{readAt},
+            updated_at = #{updatedAt}
+        <choose>
+            <when test="ids != null and !ids.isEmpty()">
+                WHERE scene = #{scene}
+                  AND recipient_id = #{recipientId}
+                  AND deleted = 0
+                  AND read_at IS NULL
+                  AND id IN
+                  <foreach collection="ids" item="id" open="(" separator="," close=")">
+                      #{id}
+                  </foreach>
+            </when>
+            <otherwise>
+                WHERE 1 = 0
+            </otherwise>
+        </choose>
+    </update>
+
+</mapper>

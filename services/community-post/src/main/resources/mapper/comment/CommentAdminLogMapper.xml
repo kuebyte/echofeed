@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.echofeed.post.comment.mapper.CommentAdminLogMapper">
+
+    <resultMap id="CommentAdminLogMap" type="com.echofeed.post.comment.entity.CommentAdminLogEntity">
+        <id column="id" property="id"/>
+        <result column="scene" property="scene"/>
+        <result column="scope" property="scope"/>
+        <result column="action" property="action"/>
+        <result column="post_id" property="postId"/>
+        <result column="comment_id" property="commentId"/>
+        <result column="operator_id" property="operatorId"/>
+        <result column="operator_name" property="operatorName"/>
+        <result column="old_pinned_id" property="oldPinnedId"/>
+        <result column="new_pinned_id" property="newPinnedId"/>
+        <result column="client_request_id" property="clientRequestId"/>
+        <result column="before_state" property="beforeState"/>
+        <result column="after_state" property="afterState"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <sql id="adminLogColumns">
+        id, scene, scope, action, post_id, comment_id, operator_id, operator_name,
+        old_pinned_id, new_pinned_id, client_request_id::text AS client_request_id,
+        before_state::text AS before_state, after_state::text AS after_state,
+        created_at, updated_at, deleted
+    </sql>
+
+    <select id="selectByRequest" resultMap="CommentAdminLogMap">
+        SELECT <include refid="adminLogColumns"/>
+        FROM tbl_community_comment_admin_logs
+        WHERE scene = #{scene}
+          AND operator_id = #{operatorId}
+          AND client_request_id = CAST(#{clientRequestId} AS uuid)
+        LIMIT 1
+    </select>
+
+    <select id="insertIgnoreConflictReturning" resultMap="CommentAdminLogMap" flushCache="true">
+        INSERT INTO tbl_community_comment_admin_logs (
+            scene, scope, action, post_id, comment_id, operator_id, operator_name,
+            old_pinned_id, new_pinned_id, client_request_id, before_state, after_state,
+            created_at, updated_at, deleted
+        ) VALUES (
+            #{scene}, #{scope}, #{action}, #{postId}, #{commentId}, #{operatorId}, #{operatorName},
+            #{oldPinnedId}, #{newPinnedId}, CAST(#{clientRequestId} AS uuid),
+            CAST(#{beforeState} AS jsonb), CAST(#{afterState} AS jsonb),
+            #{createdAt}, #{updatedAt}, 0
+        )
+        ON CONFLICT (scene, operator_id, client_request_id) DO NOTHING
+        RETURNING <include refid="adminLogColumns"/>
+    </select>
+
+    <select id="insertReturning" resultMap="CommentAdminLogMap" flushCache="true">
+        INSERT INTO tbl_community_comment_admin_logs (
+            scene, scope, action, post_id, comment_id, operator_id, operator_name,
+            old_pinned_id, new_pinned_id, client_request_id, before_state, after_state,
+            created_at, updated_at, deleted
+        ) VALUES (
+            #{scene}, #{scope}, #{action}, #{postId}, #{commentId}, #{operatorId}, #{operatorName},
+            #{oldPinnedId}, #{newPinnedId}, CAST(#{clientRequestId} AS uuid),
+            CAST(#{beforeState} AS jsonb), CAST(#{afterState} AS jsonb),
+            #{createdAt}, #{updatedAt}, 0
+        )
+        RETURNING <include refid="adminLogColumns"/>
+    </select>
+
+    <select id="countOperationsByComment" resultType="long">
+        SELECT count(*)
+        FROM tbl_community_comment_admin_logs
+        WHERE scene = #{scene}
+          AND scope = 'comment'
+          AND deleted = 0
+          AND (comment_id = #{commentId} OR old_pinned_id = #{commentId} OR new_pinned_id = #{commentId})
+    </select>
+
+    <select id="selectOperationsByComment" resultMap="CommentAdminLogMap">
+        SELECT <include refid="adminLogColumns"/>
+        FROM tbl_community_comment_admin_logs
+        WHERE scene = #{scene}
+          AND scope = 'comment'
+          AND deleted = 0
+          AND (comment_id = #{commentId} OR old_pinned_id = #{commentId} OR new_pinned_id = #{commentId})
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectLatestSceneOperatorName" resultType="java.lang.String">
+        SELECT operator_name
+        FROM tbl_community_comment_admin_logs
+        WHERE scene = #{scene}
+          AND scope = 'scene'
+          AND action = 'setSceneEnabled'
+          AND deleted = 0
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+</mapper>
