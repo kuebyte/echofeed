@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.echofeed</groupId>
+        <artifactId>services</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>community-gateway</artifactId>
+    <packaging>jar</packaging>
+
+    <name>EchoFeed Community Gateway</name>
+    <description>内容社区 C 端聚合主网关：OpenFeign 声明式服务聚合、多场景 Feed 召回精排重排、频道门禁、评论与贡献榜代理及对象存储预签名入口</description>
+
+    <dependencies>
+        <!-- Java Base 通用基础设施 Starter（版本由 base-bom 托管） -->
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-core-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-security-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-feign-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-redis-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.kuebyte</groupId>
+            <artifactId>base-storage-starter</artifactId>
+        </dependency>
+
+        <!-- 下游微服务声明式 OpenFeign 契约模块 -->
+        <dependency>
+            <groupId>com.echofeed</groupId>
+            <artifactId>account-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.echofeed</groupId>
+            <artifactId>community-post-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.echofeed</groupId>
+            <artifactId>community-pool-api</artifactId>
+        </dependency>
+
+        <!-- Spring Boot Web、参数校验、OpenAPI 3 与可观测性 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <!-- MapStruct 编译期零反射对象转换（注解处理器由父 POM 统一编排） -->
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+
+        <!-- Nacos 配置中心、服务发现与客户端负载均衡（druid 排除已在父 POM 统一托管） -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
+
+        <!-- 进程内 L1 本地防击穿与降级缓存（召回/置顶/已点击/空间成员/限流兜底） -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
+        <!-- 测试依赖 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 打包可执行 Spring Boot Fat JAR，供 start_java_stack.sh 直接拉起 -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

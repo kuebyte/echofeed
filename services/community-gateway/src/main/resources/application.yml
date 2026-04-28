@@ -1,0 +1,176 @@
+server:
+  port: 8080
+  shutdown: graceful
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+management:
+  server:
+    port: 9080
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: community-gateway
+
+spring:
+  application:
+    name: community-gateway
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
+  threads:
+    # 启用 JDK 21 虚拟线程支撑并发下游聚合
+    virtual:
+      enabled: true
+  servlet:
+    multipart:
+      # 投稿线索改为预签名直传 image_urls 提交，仅保留表单文本解析所需的小体积上限
+      max-file-size: 1MB
+      max-request-size: 2MB
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: "yyyy-MM-dd'T'HH:mm:ssXXX"
+  cloud:
+    nacos:
+      server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      config:
+        namespace: ${NACOS_NAMESPACE:local-java}
+        group: SERVICE_GROUP
+        file-extension: yaml
+        import-check:
+          enabled: false
+      discovery:
+        namespace: ${NACOS_NAMESPACE:local-java}
+        group: SERVICE_GROUP
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+    openfeign:
+      httpclient:
+        max-connections: 200
+        max-connections-per-route: 50
+        hc5:
+          enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 1000
+            read-timeout: 3000
+            follow-redirects: false
+          accountClient:
+            connect-timeout: 800
+            read-timeout: 2500
+            follow-redirects: false
+          communityPoolClient:
+            connect-timeout: 500
+            read-timeout: 2000
+            follow-redirects: false
+          communityPostClient:
+            connect-timeout: 1000
+            read-timeout: 3000
+            follow-redirects: false
+          communityPinClient:
+            connect-timeout: 50
+            read-timeout: 50
+            follow-redirects: false
+          communityPostProxyClient:
+            connect-timeout: 1000
+            read-timeout: 3000
+            follow-redirects: false
+          communityCommentClient:
+            connect-timeout: 1000
+            read-timeout: 6500
+            follow-redirects: false
+          contributionRankClient:
+            connect-timeout: 1000
+            read-timeout: 5000
+            follow-redirects: false
+  config:
+    import:
+      - optional:nacos:common-infra.yaml?group=COMMON_GROUP&refreshEnabled=true
+      - optional:nacos:community-gateway.yaml?group=SERVICE_GROUP&refreshEnabled=true
+      - optional:nacos:dcc-community-gateway.yaml?group=DYNAMIC_GROUP&refreshEnabled=true
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      database: 0
+      username: ""
+      password: ""
+      timeout: 3s
+      connect-timeout: 5s
+
+base:
+  core:
+    # 关闭公共模块默认 ApiResponse 异常处理，由网关专属 GatewayExceptionHandler 输出兼容信封
+    global-exception-handler:
+      enabled: false
+  security:
+    jwt:
+      secret: ${JWT_SECRET:dev-only-change-me-jwt-secret-32chars}
+      issuer: echofeed-account
+      clock-skew-seconds: 5
+    internal-token: ${INTERNAL_SERVICE_TOKEN:dev-only-change-me-internal-token}
+  feign:
+    enabled: true
+    service-name: community-gateway
+    internal-token: ${INTERNAL_SERVICE_TOKEN:dev-only-change-me-internal-token}
+    disable-redirects: true
+  storage:
+    enabled: true
+    provider: s3
+    internal-endpoint: ${STORAGE_INTERNAL_ENDPOINT:http://127.0.0.1:9000}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://127.0.0.1:9000}
+    public-base-url: ${STORAGE_PUBLIC_BASE_URL:http://127.0.0.1:9000/community-media}
+    region: us-east-1
+    bucket: community-media
+    access-key: ${STORAGE_ACCESS_KEY:minioadmin}
+    secret-key: ${STORAGE_SECRET_KEY:dev-only-change-me}
+    path-style-access: true
+    presign-ttl-seconds: 900
+    max-file-size: 104857600
+    allowed-content-types:
+      - image/jpeg
+      - image/png
+      - image/webp
+      - image/gif
+      - video/mp4
+      - video/quicktime
+      - video/webm
+
+echofeed:
+  gateway:
+    cluster-size: 1
+    web-base-url: ${WEB_BASE_URL:http://127.0.0.1:3000}
+    auth:
+      allow-guest-feed: true
+      verify-remote: false
+    local-cache:
+      maximum-size: 10000
+      expire-after-write: 60s
+    downstream:
+      use-discovery: true
+      community-post:
+        service-name: community-post
+        comment-service-name: community-gateway
+        timeout-ms: 6500
+        request-body-max-bytes: 65536
+      community-pool:
+        service-name: community-pool
+        timeout-ms: 3000
+    feed-strategy:
+      discover:
+        recall-channels:
+          - discover_recall
+      featured:
+        recall-channels:
+          - featured_recall

@@ -18,9 +18,10 @@
     <description>EchoFeed 内容社区后端 5 个业务微服务聚合父模块</description>
 
     <modules>
-        <module>event-collector</module>
         <module>account-service</module>
-        <module>community-pool</module>
         <module>community-post</module>
+        <module>community-pool</module>
+        <module>community-gateway</module>
+        <module>event-collector</module>
     </modules>
 </project>
