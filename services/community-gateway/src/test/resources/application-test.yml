@@ -1,0 +1,59 @@
+spring:
+  cloud:
+    nacos:
+      config:
+        enabled: false
+      discovery:
+        enabled: false
+  config:
+    import: []
+
+management:
+  server:
+    port: 0
+
+base:
+  core:
+    global-exception-handler:
+      enabled: false
+  security:
+    jwt:
+      secret: dev-only-change-me-jwt-secret-32chars
+      issuer: echofeed-account
+    internal-token: dev-only-change-me-internal-token
+  feign:
+    enabled: true
+    service-name: community-gateway
+    internal-token: dev-only-change-me-internal-token
+    disable-redirects: true
+  storage:
+    enabled: true
+    provider: s3
+    internal-endpoint: http://127.0.0.1:9000
+    public-endpoint: http://127.0.0.1:9000
+    public-base-url: http://127.0.0.1:9000/community-media
+    region: us-east-1
+    bucket: community-media
+    access-key: minioadmin
+    secret-key: dev-only-change-me
+    path-style-access: true
+    presign-ttl-seconds: 900
+    max-file-size: 104857600
+
+echofeed:
+  gateway:
+    cluster-size: 1
+    web-base-url: http://127.0.0.1:3000
+    auth:
+      allow-guest-feed: true
+      verify-remote: false
+    downstream:
+      use-discovery: true
+      community-post:
+        service-name: community-post
+        comment-service-name: community-gateway
+        timeout-ms: 6500
+        request-body-max-bytes: 65536
+      community-pool:
+        service-name: community-pool
+        timeout-ms: 3000
