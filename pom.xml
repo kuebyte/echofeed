@@ -19,6 +19,29 @@
 
     <name>EchoFeed Community Java Parent</name>
     <description>EchoFeed 内容社区后端 Java 21 微服务父工程（依赖独立通用底座 io.github.kuebyte:java-base）</description>
+    <url>https://github.com/kuebyte/echofeed</url>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <id>kuebyte</id>
+            <name>kuebyte</name>
+            <url>https://github.com/kuebyte</url>
+        </developer>
+    </developers>
+
+    <scm>
+        <url>https://github.com/kuebyte/echofeed</url>
+        <connection>scm:git:https://github.com/kuebyte/echofeed.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com:kuebyte/echofeed.git</developerConnection>
+    </scm>
+
     <!-- 对称双聚合模块：RPC 契约（api）与 5 个业务微服务（services） -->
     <modules>
         <module>api</module>
